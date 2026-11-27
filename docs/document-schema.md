@@ -204,7 +204,7 @@ table; `--format events` includes `code` and `data`.
 | `jit-cold` | `--cpu` capture | More than 20% of samples in the llint/baseline tiers. |
 | `empty-profile` | CPU capture | The profile recorded no samples (`--cpu` or `profile()`). |
 | `artifact-missing` | CPU/heap capture | The expected `.cpuprofile`/`.heapsnapshot` file wasn't written. |
-| `aborted` | last measurement | The run was cancelled; the document is partial. |
+| `aborted` | last measurement | The run was cancelled; the document is partial. From `bench`, `data.tasks` is how many tasks the suites that started had planned. |
 | `thin-comparison` | comparison | Fewer than 5 samples on a side; point-estimate verdict. |
 | `skipped` | comparison | The candidate task was skipped; treated as unchanged. |
 | `environment-mismatch` | comparison | The documents came from different platforms, Bun versions, or CPUs. |

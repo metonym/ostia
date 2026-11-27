@@ -95,13 +95,18 @@ export function stampRunWarnings(
   measurements: Measurement[],
   noiseWarning: Warning | undefined,
   abortedMessage: string | undefined,
+  abortedData?: Record<string, unknown>,
 ): void {
   const first = measurements[0];
   const last = measurements[measurements.length - 1];
   if (!first || !last) return;
   if (noiseWarning) first.warnings.push(noiseWarning);
   if (abortedMessage) {
-    last.warnings.push({ code: "aborted", message: abortedMessage });
+    last.warnings.push({
+      code: "aborted",
+      message: abortedMessage,
+      ...(abortedData && { data: abortedData }),
+    });
   }
 }
 

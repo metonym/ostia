@@ -1,3 +1,4 @@
+import { processEnv } from "../config/env.ts";
 import { errorMessage, OstiaUsageError } from "../errors.ts";
 import {
   saveDocument,
@@ -46,14 +47,19 @@ export class CliError extends Error {
   readonly code: CliErrorCode;
   // Structured detail for the `error` event's `data`.
   readonly data?: Record<string, unknown> | undefined;
+  // Thrown after the command printed its report, so `--json`'s stdout
+  // has its one document already.
+  readonly reported: boolean;
   constructor(
     code: CliErrorCode,
     message: string,
     data?: Record<string, unknown>,
+    options: { reported?: boolean } = {},
   ) {
     super(message);
     this.code = code;
     this.data = data;
+    this.reported = options.reported ?? false;
   }
 }
 
@@ -76,40 +82,72 @@ export async function orFail<T>(
 // `minimal` too, since this reads argv before the alias resolves.
 const MACHINE_FORMATS = new Set(["events", "minimal", "json", "jsonl"]);
 
+// ostia's own arguments: those before `--`, since what follows is a
+// command's own argv.
+function ownArgs(): string[] {
+  const argv = process.argv.slice(2);
+  const end = argv.indexOf("--");
+  return end === -1 ? argv : argv.slice(0, end);
+}
+
+// Read from argv, since an error can come before the flags are parsed;
+// the last flag wins, as in parseFlags, and `OSTIA_FORMAT` when argv
+// names none, as `withDefaultFormat` adds it.
+function askedFormat(): string | undefined {
+  const own = ownArgs();
+  let asked = false;
+  let format: string | undefined;
+  for (const [i, arg] of own.entries()) {
+    if (arg === "--json" || arg === "--json=true") format = "json";
+    else if (arg === "--format") format = own[i + 1];
+    else if (arg.startsWith("--format=")) {
+      format = arg.slice("--format=".length);
+    } else if (!arg.startsWith("--json=")) continue;
+    asked = true;
+  }
+  return asked ? format : processEnv().OSTIA_FORMAT;
+}
+
 // Machine errors are for scripts and agents: stderr isn't a terminal, or a
 // machine `--format` was asked for.
 async function wantsMachineErrors(): Promise<boolean> {
   // perf: imported lazily, since loading node:tty up front costs every
   // invocation ~15ms.
   const { isatty } = await import("node:tty");
-  if (!isatty(2)) return true;
-  const argv = process.argv.slice(2);
-  return argv.some(
-    (arg, i) =>
-      arg === "--json" ||
-      arg === "--json=true" ||
-      (arg === "--format" && MACHINE_FORMATS.has(argv[i + 1] ?? "")) ||
-      (arg.startsWith("--format=") &&
-        MACHINE_FORMATS.has(arg.slice("--format=".length))),
-  );
+  return !isatty(2) || MACHINE_FORMATS.has(askedFormat() ?? "");
 }
 
 // Writes `message` to stderr, then for a machine reader one JSON `error`
-// line (first line of `message` only). Never touches stdout.
+// line (first line of `message` only). With `--json`, stdout gets the
+// error as its one document too, unless the report is there already
+// (`reported`), so a program that parses stdout learns why instead of
+// failing to parse.
 export async function writeCliError(
   code: CliErrorCode,
   message: string,
   data?: Record<string, unknown>,
+  options: { reported?: boolean } = {},
 ): Promise<void> {
   await errOut(message.endsWith("\n") ? message : `${message}\n`);
   if (!(await wantsMachineErrors())) return;
+  const first = message.split("\n")[0] ?? "";
   await errOut(
     `${JSON.stringify({
       event: "error",
       protocolVersion: MINIMAL_PROTOCOL_VERSION,
       code,
-      message: message.split("\n")[0],
+      message: first,
       ...(data && { data }),
+    })}\n`,
+  );
+  const quiet = ownArgs().includes("--quiet");
+  if (askedFormat() !== "json" || options.reported === true || quiet) return;
+  const schemaVersion: ProfileDocument["schemaVersion"] = 2;
+  await out(
+    `${JSON.stringify({
+      schemaVersion,
+      ok: false,
+      error: { kind: code, message: first, ...(data && { data }) },
     })}\n`,
   );
 }

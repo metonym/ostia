@@ -31,6 +31,7 @@ import {
   saveDocument,
 } from "../ir/document.ts";
 import type { AbSummary, ProfileDocument } from "../ir/types.ts";
+import { EXIT_INTERRUPTED, handleInterrupt } from "../live.ts";
 import { sideLabel } from "../measure/paired.ts";
 import { isHarnessFailure } from "../measure/timing.ts";
 import { formatGit, workloadLabel } from "../renderers/format.ts";
@@ -58,6 +59,7 @@ import {
   COLOR_FLAGS,
   CONFIG_FLAGS,
   type ConfigArgs,
+  didYouMean,
   flag,
   FORMAT_ALIASES,
   HELP_FLAGS,
@@ -85,7 +87,22 @@ import {
   writeRenderResult,
 } from "./output.ts";
 
+// compat: 128 plus SIGTERM's 15, the code a shell reports for a process
+// SIGTERM killed, so a caller sees what it would without the handler.
+const EXIT_TERMINATED = 143;
+
 const isHelpArg = (arg: string | undefined) => arg === "--help" || arg === "-h";
+
+// A missing argument is a usage error like any other: one line, naming
+// what's missing and where the help is (`ostia time needs a command to
+// time. Run "ostia time --help".`), so a program parses it as one.
+const missingArgument = (command: string, what: string) => {
+  const name = command === "" ? "ostia" : `ostia ${command}`;
+  return new CliError(
+    "invalid-flag",
+    `${name} needs ${what}. Run "${name} --help".`,
+  );
+};
 
 interface Human {
   paint: Paint;
@@ -131,22 +148,36 @@ async function humanFor(args: {
   };
 }
 
-// Runs `run` with SIGINT wired to its `AbortSignal`, so Ctrl-C cancels
-// cleanly with partial results.
+// Runs `run` with Ctrl-C and SIGTERM wired to its `AbortSignal`, so
+// either stops it cleanly with what finished; `stopped` is then the exit
+// code, 130, or 143 for SIGTERM, which the command returns once it has
+// printed that. A second one exits at once, for a run slow to stop.
 async function withSigintAbort<T>(
   failure: string,
   run: (signal: AbortSignal) => Promise<T>,
-): Promise<{ result: T; aborted: boolean }> {
-  const controller = new AbortController();
-  const onSigint = () => controller.abort();
-  process.on("SIGINT", onSigint);
+): Promise<{ result: T; stopped?: number }> {
+  const { isatty } = await import("node:tty");
+  let stoppedCode: number = EXIT_INTERRUPTED;
+  const interrupt = handleInterrupt({
+    process,
+    write: (text) => writeSync(2, text),
+    terminal: isatty(2) && !isDumb(processEnv()),
+    // The command prints the partial result and exits itself, once the
+    // run resolves, so this never does.
+    onStop: (signal) => {
+      if (signal === "SIGTERM") stoppedCode = EXIT_TERMINATED;
+      return new Promise<void>(() => {});
+    },
+  });
   try {
     const result = await orFail("spawn-failed", failure, () =>
-      run(controller.signal),
+      run(interrupt.signal),
     );
-    return { result, aborted: controller.signal.aborted };
+    return interrupt.signal.aborted
+      ? { result, stopped: stoppedCode }
+      : { result };
   } finally {
-    process.off("SIGINT", onSigint);
+    interrupt.dispose();
   }
 }
 
@@ -270,8 +301,9 @@ async function timeCommand(argv: string[]): Promise<number> {
     ...parsed.commands,
     ...(parsed.argvCommand.length > 0 ? [parsed.argvCommand] : []),
   ];
-  if (parsed.help || commandList.length === 0) {
-    return showHelp("time", parsed.help);
+  if (parsed.help) return showHelp("time", true);
+  if (commandList.length === 0) {
+    throw missingArgument("time", "a command to time");
   }
 
   if (
@@ -321,7 +353,7 @@ async function timeCommand(argv: string[]): Promise<number> {
   }));
 
   const human = await humanFor(parsed);
-  const { result: doc, aborted } = await withSigintAbort(
+  const { result: doc, stopped } = await withSigintAbort(
     "Run failed",
     (signal) =>
       time({
@@ -362,7 +394,7 @@ async function timeCommand(argv: string[]): Promise<number> {
     {},
     { paint: human.paint, elapsedMs: elapsedMsSince(human.startNs) },
   );
-  if (aborted) return 130;
+  if (stopped !== undefined) return stopped;
 
   // A failing command is exit 2 (couldn't measure), not 1, because 1 is
   // reserved for compare/ci's regression verdict.
@@ -385,6 +417,8 @@ async function timeCommand(argv: string[]): Promise<number> {
     throw new CliError(
       code,
       "One or more commands failed to produce a clean measurement; see the report above for details.",
+      undefined,
+      { reported: true },
     );
   }
   return 0;
@@ -474,10 +508,15 @@ async function benchCommand(argv: string[]): Promise<number> {
   const config = await loadProjectConfig(parsed.config);
   const resolved = await resolveBenchOptions(parsed, config?.bench);
 
-  if (resolved.suites.length === 0) return showHelp("bench", false);
+  if (resolved.suites.length === 0) {
+    throw missingArgument(
+      "bench",
+      'a suite file, or a config whose "bench" section names them',
+    );
+  }
 
   const human = await humanFor(parsed);
-  const { result: doc, aborted } = await withSigintAbort(
+  const { result: doc, stopped } = await withSigintAbort(
     "Bench failed",
     (signal) =>
       bench({
@@ -507,7 +546,7 @@ async function benchCommand(argv: string[]): Promise<number> {
       elapsedMs: elapsedMsSince(human.startNs),
     },
   );
-  return aborted ? 130 : 0;
+  return stopped ?? 0;
 }
 
 const AB_METRICS: readonly AbSummary["metric"][] = ["time", "instructions"];
@@ -678,7 +717,12 @@ async function abCommand(argv: string[]): Promise<number> {
     noiseCheck,
     noiseBudgetMs,
   } = await resolveBenchOptions(parsed, config?.bench);
-  if (suites.length === 0) return showHelp("ab", false);
+  if (suites.length === 0) {
+    throw missingArgument(
+      "ab",
+      'a suite file, or a config whose "bench" section names them',
+    );
+  }
 
   const human = await humanFor(parsed);
   const { isatty } = await import("node:tty");
@@ -693,7 +737,7 @@ async function abCommand(argv: string[]): Promise<number> {
           ? progressWriter(isatty(2))
           : undefined;
 
-  const { result: doc, aborted } = await withSigintAbort(
+  const { result: doc, stopped } = await withSigintAbort(
     "A/B run failed",
     async (signal) => {
       try {
@@ -749,12 +793,12 @@ async function abCommand(argv: string[]): Promise<number> {
   if (!summary) throw new Error("ostia ab: the document has no ab summary");
   // Computed before rendering: `minimal`'s trailing `summary` event carries
   // it. A task that threw ran on both sides, so it counts as paired here.
-  const exitCode = aborted
-    ? 130
-    : gateExitCode({
-        matched: summary.matched + summary.threw,
-        verdict: summary.verdict,
-      });
+  const exitCode =
+    stopped ??
+    gateExitCode({
+      matched: summary.matched + summary.threw,
+      verdict: summary.verdict,
+    });
   const byId = new Map(doc.workloads.map((w) => [w.id, w]));
   const workloadsFor = (ids: string[] = []) =>
     ids.flatMap((id) => byId.get(id) ?? []);
@@ -791,7 +835,12 @@ async function abCommand(argv: string[]): Promise<number> {
     },
   );
   if (unpaired) {
-    await writeCliError("no-matches", `${unpaired.what}: ${unpaired.next}.`);
+    await writeCliError(
+      "no-matches",
+      `${unpaired.what}: ${unpaired.next}.`,
+      undefined,
+      { reported: true },
+    );
   }
   return exitCode;
 }
@@ -832,7 +881,9 @@ async function compareCommand(argv: string[]): Promise<number> {
   const [basePath, candPath] = parsed.baseline
     ? [parsed.baseline, parsed.paths[0]]
     : parsed.paths;
-  if (!basePath || !candPath) return showHelp("compare", false);
+  if (!basePath || !candPath) {
+    throw missingArgument("compare", "two documents, base and candidate");
+  }
 
   const [base, cand] = await orFail(
     "document-load-failed",
@@ -897,6 +948,8 @@ async function compareCommand(argv: string[]): Promise<number> {
     await writeCliError(
       "no-matches",
       "No workload matched between base and candidate; nothing was compared.",
+      undefined,
+      { reported: true },
     );
   }
 
@@ -989,7 +1042,8 @@ async function renderReport(
 
 async function reportCommand(argv: string[]): Promise<number> {
   const parsed = parseReportArgs(argv);
-  if (parsed.help || !parsed.path) return showHelp("report", parsed.help);
+  if (parsed.help) return showHelp("report", true);
+  if (!parsed.path) throw missingArgument("report", "a document");
   return renderReport(parsed.path, parsed);
 }
 
@@ -1039,7 +1093,7 @@ async function ciCommand(argv: string[]): Promise<number> {
   // A saved baseline must be fresh measurements, never a cached run.
   const full = parsed.full || parsed.saveBaseline;
   const human = await humanFor(parsed);
-  const { result: outcome, aborted } = await withSigintAbort(
+  const { result: outcome, stopped } = await withSigintAbort(
     "CI run failed",
     (signal) =>
       runCi({
@@ -1056,10 +1110,10 @@ async function ciCommand(argv: string[]): Promise<number> {
         .finally(() => human.progress.clear()),
   );
   const { document, summary } = outcome;
-  if (aborted) {
+  if (stopped !== undefined) {
     // Partial: no comparison, no gate, never a baseline.
     await emitDocument(document, parsed, {}, { paint: human.paint });
-    return 130;
+    return stopped;
   }
   const baselineName = parsed.baseline ?? config.baseline;
   const baselineFile = baselinePath(config, baselineName);
@@ -1081,6 +1135,9 @@ async function ciCommand(argv: string[]): Promise<number> {
     await writeCliError(
       "command-failed",
       `${summary.failed} workload(s) failed (harness error, a command exited non-zero or produced no samples): ${failedLabels.join(", ")}`,
+      undefined,
+      // The document follows on stdout, and is the one there.
+      { reported: true },
     );
   }
 
@@ -1232,7 +1289,8 @@ async function baselineListCommand(argv: string[]): Promise<number> {
 
 async function baselineShowCommand(argv: string[]): Promise<number> {
   const [name, ...rest] = argv;
-  if (!name || isHelpArg(name)) return showHelp("baseline", !!name);
+  if (isHelpArg(name)) return showHelp("baseline", true);
+  if (!name) throw missingArgument("baseline show", "a baseline name");
   assertBaselineName(name);
 
   const parsed = parseFlags<ReportArgs>(rest, {
@@ -1264,18 +1322,30 @@ async function dispatchSubcommand(
   rest: string[],
   handlers: Record<string, Handler>,
   help: HelpTopic,
-  unknownMessage: (sub: string) => string,
+  unknownMessage: (sub: string, known: readonly string[]) => string,
   commandPrefix = "",
 ): Promise<number> {
-  if (sub === undefined || isHelpArg(sub))
-    return showHelp(help, sub !== undefined);
-  const handler = Object.hasOwn(handlers, sub) ? handlers[sub] : undefined;
+  if (isHelpArg(sub)) return showHelp(help, true);
   try {
-    if (!handler) throw new CliError("invalid-flag", unknownMessage(sub));
+    if (sub === undefined) {
+      throw missingArgument(
+        commandPrefix.trim(),
+        `a command: ${Object.keys(handlers).join(", ")}`,
+      );
+    }
+    const handler = Object.hasOwn(handlers, sub) ? handlers[sub] : undefined;
+    if (!handler) {
+      throw new CliError(
+        "invalid-flag",
+        unknownMessage(sub, Object.keys(handlers)),
+      );
+    }
     return await handler(rest);
   } catch (err) {
     if (err instanceof CliError) {
-      await writeCliError(err.code, err.message, err.data);
+      await writeCliError(err.code, err.message, err.data, {
+        reported: err.reported,
+      });
     } else if (err instanceof ConfigError) {
       await writeCliError("config-invalid", err.message);
     } else if (err instanceof CliUsageError) {
@@ -1304,9 +1374,20 @@ function baselineCommand(argv: string[]): Promise<number> {
       show: baselineShowCommand,
     },
     "baseline",
-    (s) => `Unknown "ostia baseline ${s}". Run "ostia baseline --help".`,
+    (s, known) =>
+      `Unknown "ostia baseline ${s}"${didYouMean(s, known)}. Run "ostia baseline --help".`,
     "baseline ",
   );
+}
+
+// A flag before the command is the likeliest slip, as `ostia --json`,
+// so it says where the flag goes.
+function unknownCommand(given: string, commands: readonly string[]): string {
+  const near = didYouMean(given, [...commands, "--help", "--version"]);
+  if (near === "" && Object.hasOwn(OUTPUT_FLAGS, given.split("=")[0] ?? "")) {
+    return `${given} goes after a command, as "ostia time ${given}": one of ${commands.join(", ")}. Run "ostia --help".`;
+  }
+  return `Unknown subcommand "${given}"${near}. Run "ostia --help".`;
 }
 
 // The commands that take `--format`, so the only ones a default
@@ -1334,6 +1415,6 @@ export async function main(): Promise<number> {
       baseline: baselineCommand,
     },
     "main",
-    (s) => `Unknown subcommand "${s}". Run "ostia --help".`,
+    unknownCommand,
   );
 }

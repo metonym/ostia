@@ -208,6 +208,18 @@ function runNotes(doc: ProfileDocument, paint: Paint): string[] {
 const isAborted = (doc: ProfileDocument) =>
   doc.measurements.some((m) => m.warnings.some((w) => w.code === "aborted"));
 
+// A stopped bench leaves out the tasks it never ran, so its `aborted`
+// warning says how many its suites planned.
+function plannedTasks(doc: ProfileDocument): number | undefined {
+  for (const m of doc.measurements) {
+    for (const w of m.warnings) {
+      const tasks = w.code === "aborted" ? w.data?.["tasks"] : undefined;
+      if (typeof tasks === "number") return tasks;
+    }
+  }
+  return undefined;
+}
+
 // A row's place in its group, so the group's label prints once, above
 // its first row, and its last row closes it with └.
 function grouped<T extends { group: string | undefined }>(
@@ -511,7 +523,7 @@ function timingClosing(
     return failWith(
       paint,
       "Cancelled",
-      `${measured.length} of ${plural(rows.length, noun)} measured`,
+      `${measured.length} of ${plural(plannedTasks(doc) ?? rows.length, noun)} measured`,
     );
   }
   const failed = rows.filter(isFailedRow);

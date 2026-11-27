@@ -86,6 +86,17 @@ export interface TaskProgress {
   label: string;
 }
 
+// One file a task, from 0, since a runner killed mid-write must leave the
+// tasks before it whole.
+export const partPath = (outputPath: string, n: number): string =>
+  `${outputPath}.${n}.part`;
+
+/** A task that finished, measured or skipped, and what it measured. */
+export interface MeasuredTask {
+  workload: Workload;
+  measurements: Measurement[];
+}
+
 // The caller has already selected `tasks` and handled isolation, so
 // neither happens here.
 export async function measureTasks(
@@ -93,6 +104,7 @@ export async function measureTasks(
   tasks: readonly RegisteredTask[],
   opts: MeasureTasksOpts,
   onTask?: (progress: TaskProgress) => void,
+  onMeasured?: (task: MeasuredTask) => void,
 ): Promise<ProfileDocument> {
   const willMeasure = tasks.some((t) => !t.skipped);
   const { environment, noiseWarning } = captureRunEnvironment(
@@ -107,8 +119,12 @@ export async function measureTasks(
   for (const [idx, t] of tasks.entries()) {
     const workload = taskWorkload(suiteFile, t, opts.markIsolated);
     workloads.push(workload);
+    const firstOwn = measurements.length;
 
-    if (t.skipped) continue;
+    if (t.skipped) {
+      onMeasured?.({ workload, measurements: [] });
+      continue;
+    }
     started++;
     onTask?.({ task: started, tasks: measuredCount, label: taskIdOf(t) });
 
@@ -186,6 +202,7 @@ export async function measureTasks(
 
     if (t.opts?.after) await t.opts.after();
     await runGroupHooks(t, "after", leave);
+    onMeasured?.({ workload, measurements: measurements.slice(firstOwn) });
   }
 
   stampDrift(environment);

@@ -15,7 +15,7 @@ import { stampDrift } from "../measure/environment.ts";
 import type { PeakMemResult } from "../measure/peak.ts";
 import { assertSamplingOptions } from "../measure/timing.ts";
 import { type SuiteLaunch, suiteLauncher } from "./projects.ts";
-import type { TaskProgress } from "./run-tasks.ts";
+import { type MeasuredTask, partPath, type TaskProgress } from "./run-tasks.ts";
 import type { RunnerOpts } from "./runner.ts";
 import {
   absolutePath,
@@ -104,8 +104,9 @@ export interface BenchOptions {
   /**
    * Aborting kills in-flight subprocesses, starts no new ones, and resolves
    * (never rejects) with whatever suites/tasks had finished, plus an
-   * `aborted` warning on the last measurement. A suite killed mid-run is
-   * dropped entirely: it only writes its result once, at the end. */
+   * `aborted` warning on the last measurement, whose `data.tasks` counts
+   * the tasks the started suites planned. A suite killed mid-run keeps the
+   * tasks it finished; an isolated task killed mid-run is dropped. */
   signal?: AbortSignal;
   /** Called before each task is measured, for a progress line. */
   onProgress?: (progress: BenchProgress) => void;
@@ -263,6 +264,32 @@ function isPlan(value: unknown): value is { tasks: PlannedTask[] } {
   );
 }
 
+// A stopped runner's finished tasks, in the order they ran: each file
+// was renamed into place whole, so the first missing one ends them.
+async function finishedTasks(outputPath: string): Promise<MeasuredTask[]> {
+  const tasks: MeasuredTask[] = [];
+  for (let n = 0; ; n++) {
+    const file = Bun.file(partPath(outputPath, n));
+    if (!(await file.exists())) return tasks;
+    const task: unknown = await file.json();
+    if (!isMeasuredTask(task)) {
+      throw new Error(`bench: unreadable finished task: ${file.name}`);
+    }
+    tasks.push(task);
+  }
+}
+
+// The runner wrote it, from the same types; only its shape is checked.
+function isMeasuredTask(value: unknown): value is MeasuredTask {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "workload" in value &&
+    "measurements" in value &&
+    Array.isArray(value.measurements)
+  );
+}
+
 function isPeakMemResult(value: unknown): value is PeakMemResult {
   return (
     typeof value === "object" &&
@@ -318,6 +345,9 @@ export async function bench(opts: BenchOptions): Promise<ProfileDocument> {
   const filter = opts.filter !== undefined && { filter: opts.filter };
   const onProgress = opts.onProgress;
   const progress = onProgress !== undefined && { progress: true };
+  // A run that can be stopped keeps each task as it finishes, since a
+  // suite stopped mid-run never writes its document.
+  const partial = opts.signal !== undefined && { partial: true };
 
   const outPath = (tag: string, suite: Suite, ...rest: unknown[]) =>
     `${tmpDir}/${fp(tag, suite.path, ...rest)}.json`;
@@ -398,6 +428,7 @@ export async function bench(opts: BenchOptions): Promise<ProfileDocument> {
           ...filter,
           ...(opts.isolate !== undefined && { isolate: opts.isolate }),
           ...progress,
+          ...partial,
           preload: p.suite.preload,
           planPath: p.planPath,
         },
@@ -416,12 +447,27 @@ export async function bench(opts: BenchOptions): Promise<ProfileDocument> {
       }),
     );
     const primaryDocs = await Promise.all(
-      primaries.map((p) => loadIfExists(p.outPath)),
+      primaries.map(async (p) => {
+        const doc = await loadIfExists(p.outPath);
+        if (doc) return { doc, whole: true };
+        // A suite stopped mid-run wrote no document, so its finished tasks
+        // stand in, a prefix of its plan.
+        const tasks = await finishedTasks(p.outPath);
+        if (tasks.length === 0) return undefined;
+        return {
+          doc: createDocument(
+            tasks.map((t) => t.workload),
+            tasks.flatMap((t) => t.measurements),
+          ),
+          whole: false,
+        };
+      }),
     );
     const plans = primaries.map((p, i) => ({
       suite: p.suite,
       tasks: planTasks[i] ?? [],
-      doc: primaryDocs[i],
+      doc: primaryDocs[i]?.doc,
+      whole: primaryDocs[i]?.whole ?? false,
     }));
 
     // Phase 2: each isolated task in its own subprocess, so its JIT state
@@ -507,7 +553,7 @@ export async function bench(opts: BenchOptions): Promise<ProfileDocument> {
     // no measurement.
     const workloads: Workload[] = [];
     const measurements: Measurement[] = [];
-    for (const { suite, tasks, doc: sharedDoc } of plans) {
+    for (const { suite, tasks, doc: sharedDoc, whole } of plans) {
       // A cancelled suite wrote nothing and is absent, not empty.
       if (!sharedDoc) continue;
       const sharedByWorkload = Map.groupBy(
@@ -522,6 +568,8 @@ export async function bench(opts: BenchOptions): Promise<ProfileDocument> {
         const workload = task.isolate
           ? doc.workloads[0]
           : sharedWorkloads.next().value;
+        // A stopped suite's tasks end where it stopped.
+        if (workload === undefined && !whole && !task.isolate) continue;
         if (workload === undefined) {
           throw new Error(
             `bench: ${suite.given} wrote fewer workloads than its plan`,
@@ -538,12 +586,15 @@ export async function bench(opts: BenchOptions): Promise<ProfileDocument> {
       }
     }
 
+    // The tasks it never ran aren't in the document, so the warning
+    // counts what the started suites planned.
     stampRunWarnings(
       measurements,
       noiseWarning,
       opts.signal?.aborted
         ? "Run was cancelled before it finished; this document holds whatever suites/tasks had already completed."
         : undefined,
+      { tasks: plans.reduce((sum, plan) => sum + plan.tasks.length, 0) },
     );
     stampDrift(environment);
     return createDocument(workloads, measurements, environment);

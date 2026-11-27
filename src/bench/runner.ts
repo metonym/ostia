@@ -1,5 +1,7 @@
 #!/usr/bin/env bun
 
+import { renameSync, writeFileSync } from "node:fs";
+
 import { errorMessage } from "../errors.ts";
 import { saveDocument } from "../ir/document.ts";
 import {
@@ -20,8 +22,10 @@ import {
   taskPeakMem,
 } from "./registry.ts";
 import {
+  type MeasuredTask,
   measureTasks,
   type MeasureTasksOpts,
+  partPath,
   taskWorkload,
 } from "./run-tasks.ts";
 
@@ -57,6 +61,22 @@ export interface RunnerOpts extends MeasureTasksOpts {
   preload?: string[];
   /** Send a `TaskProgress` message over IPC before each task. */
   progress?: boolean;
+  /**
+   * Write each task as it finishes to `partPath(outputPath, n)`, so a run
+   * stopped mid-suite keeps what finished. */
+  partial?: boolean;
+}
+
+// Written whole, then renamed, so a runner killed mid-write leaves no
+// half a file; synchronously, since a task's measuring holds the event
+// loop, and an IPC message waits behind it until the suite ends.
+function partWriter(outputPath: string): (task: MeasuredTask) => void {
+  let n = 0;
+  return (task) => {
+    const path = partPath(outputPath, n++);
+    writeFileSync(`${path}.tmp`, JSON.stringify(task));
+    renameSync(`${path}.tmp`, path);
+  };
 }
 
 // The parent serializes a `RunnerOpts`; only that it's an object
@@ -161,6 +181,7 @@ async function main(): Promise<number> {
     toRun,
     opts,
     opts.progress ? (progress) => process.send?.(progress) : undefined,
+    opts.partial ? partWriter(outputPath) : undefined,
   );
   await saveDocument(doc, outputPath);
   return 0;

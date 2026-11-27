@@ -15,7 +15,10 @@ the version.
 A flag's value can follow it (`--format events`)
 or be attached (`--format=events`); `--ignore-failure[=CODES]` only
 takes the attached form.
-A flag that needs a value and is given none is a usage error (exit 2).
+A flag that needs a value and is given none is a usage error (exit 2),
+as is a missing argument: one line naming it, and where the help is.
+An unknown flag or command names the nearest real
+one: `Unknown flag "--jsno" for "ostia time" (did you mean --json?).`
 Exit codes and the machine-readable error line are described
 in [agent-protocol.md](agent-protocol.md).
 
@@ -137,6 +140,8 @@ a command with some timed-out trials and some samples still passes
 Ctrl-C cancels cleanly: in-flight children are killed,
 the document holds whatever finished (with an `aborted` warning),
 `--export-json` still writes it, and the exit code is 130.
+`SIGTERM` does the same and exits 143; a second Ctrl-C,
+for a run slow to stop, exits at once.
 
 ### `--prepare`
 
@@ -262,6 +267,9 @@ a suite failed to import or run, a task threw, a subprocess timed out,
 or a bad flag; `130` Ctrl-C.
 A failing suite stops the run: queued suites are skipped
 and in-flight ones killed.
+Ctrl-C stops it as it stops `time`, and keeps every task that finished,
+in a suite stopped mid-run too; the report counts them against the tasks
+the started suites planned: `✗ Cancelled · 2 of 6 tasks measured`.
 
 ### Sampling
 

@@ -146,7 +146,7 @@ Never emitted for `time`, `bench` or `report`.
 | `baseline` | `ci` only: `{ name, path }`. |
 | `git` | `{ base?, cand? }`, each `{ sha, branch, dirty }`, when available. |
 | `exportedTo` | The `--export-json` path, when given. |
-| `verdict` | `"pass"` when `exitCode` is 0, `"fail"` when it is 1 (a regression), `"error"` otherwise: exit 2 (harness error) or 130 (cancelled), where no verdict was reached. |
+| `verdict` | `"pass"` when `exitCode` is 0, `"fail"` when it is 1 (a regression), `"error"` otherwise: exit 2 (harness error), 130 or 143 (cancelled), where no verdict was reached. |
 | `exitCode` | The process's exit code. |
 
 Example (`ostia ci --format events` after a regression):
@@ -166,9 +166,10 @@ The same across commands:
 | `1` | At least one workload failed its comparison (`compare`, `ci`), or a confirmed regression, a task that threw on the candidate side only, or the geomean over its threshold (`ab`). `time` and `bench` never return 1. |
 | `2` | Harness error: the numbers couldn't be produced or compared. |
 | `130` | Cancelled with Ctrl-C (`time`, `bench`, `ab`, `ci`). |
+| `143` | Stopped by `SIGTERM`, as Ctrl-C stops it. |
 
-`--help` exits 0; a missing required argument prints the help
-and exits 2.
+`--help` exits 0; a missing required argument is a usage error
+(`invalid-flag`), exit 2.
 
 ## Errors
 
@@ -184,6 +185,20 @@ line of stderr:
 `message` is the first line of the prose message;
 `data` is included when there is structured detail.
 stdout stays pure JSON for the machine formats.
+
+With `--format json` (or `--json`), stdout gets the error too,
+as its one document, so `JSON.parse(stdout)` succeeds
+unless `--quiet` left it empty:
+
+```json
+{"schemaVersion":2,"ok":false,"error":{"kind":"invalid-flag","message":"ostia time needs a command to time. Run \"ostia time --help\"."}}
+```
+
+`error.kind` is the `code` below, and `message`
+and `data` are the error line's.
+A run that printed its document before it failed
+(`time` with a failing command) adds no second one;
+the line on stderr still says why.
 
 | `code` | Cause |
 |---|---|

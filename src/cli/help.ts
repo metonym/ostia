@@ -662,17 +662,20 @@ export async function paintFor(
     : PLAIN;
 }
 
+// Help asked for is the output, so it goes to stdout; help shown because
+// an argument is missing goes to stderr, with the error's exit code.
 export async function showHelp(
   topic: HelpTopic,
   requested: boolean,
 ): Promise<0 | 2> {
   const { isatty } = await import("node:tty");
+  const fd = requested ? 1 : 2;
   await Bun.write(
-    Bun.stdout,
+    requested ? Bun.stdout : Bun.stderr,
     fitTerminal(
-      helpText(topic, await paintFor(1)),
-      isatty(1),
-      process.stdout.columns,
+      helpText(topic, await paintFor(fd)),
+      isatty(fd),
+      (requested ? process.stdout : process.stderr).columns,
     ),
   );
   return requested ? 0 : 2;

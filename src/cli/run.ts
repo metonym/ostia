@@ -44,6 +44,7 @@ import type { MinimalProtocolContext } from "../renderers/minimal.ts";
 import type { TimeSource, TimeUnit } from "../spawn/index.ts";
 import {
   createProgress,
+  isAgent,
   isDumb,
   type Paint,
   PLAIN,
@@ -53,7 +54,7 @@ import {
   truncatePath,
   truncateWords,
 } from "../terminal.ts";
-import { agentVariable, withDefaultFormat } from "./agent.ts";
+import { withDefaultFormat } from "./agent.ts";
 import {
   CliUsageError,
   COLOR_FLAGS,
@@ -127,10 +128,7 @@ async function humanFor(args: {
   }
   const { isatty } = await import("node:tty");
   const shown =
-    !args.quiet &&
-    isatty(2) &&
-    !isDumb(processEnv()) &&
-    agentVariable(processEnv()) === undefined;
+    !args.quiet && isatty(2) && !isDumb(processEnv()) && !isAgent(processEnv());
   return {
     paint: await paintFor(1, args.color),
     progress: shown

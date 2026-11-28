@@ -2,6 +2,7 @@ import { processEnv } from "../config/env.ts";
 import {
   createPaint,
   fitTerminal,
+  isAgent,
   MEASURE,
   type Paint,
   PLAIN,
@@ -9,7 +10,6 @@ import {
   wantsColor,
 } from "../terminal.ts";
 import { TOOL_VERSION } from "../version.ts";
-import { agentVariable } from "./agent.ts";
 
 // A status line, Usage, Commands, Options, Examples, then the agent
 // section, within 80 columns. Section heads are bold and defaults gray,
@@ -657,7 +657,7 @@ export async function paintFor(
   // invocation about 4 ms (median of 150 runs, before and after).
   const { isatty } = await import("node:tty");
   const env = processEnv();
-  return wantsColor(forced, isatty(fd), env, agentVariable(env) !== undefined)
+  return wantsColor(forced, isatty(fd), env, isAgent(env))
     ? createPaint()
     : PLAIN;
 }

@@ -31,7 +31,7 @@ import {
   saveDocument,
 } from "../ir/document.ts";
 import type { AbSummary, ProfileDocument } from "../ir/types.ts";
-import { EXIT_INTERRUPTED, handleInterrupt } from "../live.ts";
+import { exitCodeOf, handleInterrupt } from "../live.ts";
 import { sideLabel } from "../measure/paired.ts";
 import { isHarnessFailure } from "../measure/timing.ts";
 import { formatGit, workloadLabel } from "../renderers/format.ts";
@@ -86,10 +86,6 @@ import {
   writeCliError,
   writeRenderResult,
 } from "./output.ts";
-
-// compat: 128 plus SIGTERM's 15, the code a shell reports for a process
-// SIGTERM killed, so a caller sees what it would without the handler.
-const EXIT_TERMINATED = 143;
 
 const isHelpArg = (arg: string | undefined) => arg === "--help" || arg === "-h";
 
@@ -157,25 +153,22 @@ async function withSigintAbort<T>(
   run: (signal: AbortSignal) => Promise<T>,
 ): Promise<{ result: T; stopped?: number }> {
   const { isatty } = await import("node:tty");
-  let stoppedCode: number = EXIT_INTERRUPTED;
   const interrupt = handleInterrupt({
     process,
     write: (text) => writeSync(2, text),
     terminal: isatty(2) && !isDumb(processEnv()),
     // The command prints the partial result and exits itself, once the
-    // run resolves, so this never does.
-    onStop: (signal) => {
-      if (signal === "SIGTERM") stoppedCode = EXIT_TERMINATED;
-      return new Promise<void>(() => {});
-    },
+    // run resolves.
+    exit: false,
   });
   try {
     const result = await orFail("spawn-failed", failure, () =>
       run(interrupt.signal),
     );
-    return interrupt.signal.aborted
-      ? { result, stopped: stoppedCode }
-      : { result };
+    const signal = await interrupt.settle();
+    return signal === undefined
+      ? { result }
+      : { result, stopped: exitCodeOf(signal) };
   } finally {
     interrupt.dispose();
   }
@@ -1380,14 +1373,35 @@ function baselineCommand(argv: string[]): Promise<number> {
   );
 }
 
+// Every flag a command takes, so a typo of one before the command, as
+// `ostia --jsno`, names the flag it meant.
+const EVERY_FLAG = Object.keys({
+  ...TIME_FLAGS,
+  ...BENCH_FLAGS,
+  ...AB_FLAGS,
+  ...COMPARE_FLAGS,
+  ...REPORT_FLAGS,
+  ...CI_FLAGS,
+  ...BASELINE_FLAGS,
+  "--version": true,
+});
+
 // A flag before the command is the likeliest slip, as `ostia --json`,
 // so it says where the flag goes.
 function unknownCommand(given: string, commands: readonly string[]): string {
-  const near = didYouMean(given, [...commands, "--help", "--version"]);
-  if (near === "" && Object.hasOwn(OUTPUT_FLAGS, given.split("=")[0] ?? "")) {
-    return `${given} goes after a command, as "ostia time ${given}": one of ${commands.join(", ")}. Run "ostia --help".`;
+  const name = given.split("=")[0] ?? "";
+  if (EVERY_FLAG.includes(name)) {
+    const example = Object.hasOwn(OUTPUT_FLAGS, name)
+      ? `, as "ostia time ${given}"`
+      : "";
+    return `${given} goes after a command${example}: one of ${commands.join(", ")}. Run "ostia --help".`;
   }
-  return `Unknown subcommand "${given}"${near}. Run "ostia --help".`;
+  if (given.startsWith("-")) {
+    // A long flag, since one letter is an edit from any other.
+    const long = EVERY_FLAG.filter((flag) => flag.startsWith("--"));
+    return `Unknown flag "${given}"${didYouMean(name, long)}. Run "ostia --help".`;
+  }
+  return `Unknown subcommand "${given}"${didYouMean(given, commands)}. Run "ostia --help".`;
 }
 
 // The commands that take `--format`, so the only ones a default

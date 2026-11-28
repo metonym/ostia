@@ -1,6 +1,7 @@
 import { availableJobs } from "../bench/index.ts";
 import type { FormatName } from "../renderers/index.ts";
 import { splitCommand } from "../spawn/index.ts";
+import { nearest } from "../terminal.ts";
 
 /**
  * Thrown for a malformed flag; the dispatcher prints it with a `--help`
@@ -216,47 +217,6 @@ interface ParseSpec<T> {
    * unknown flag.
    */
   rest?: (rest: string[], args: T) => void;
-}
-
-// Edits between two words, a swap of neighbors counting as one, since
-// `--jsno` is a slip of one key, not two.
-function editDistance(a: string, b: string): number {
-  const rows = Array.from({ length: a.length + 1 }, (_, i) =>
-    Array.from({ length: b.length + 1 }, (_, j) =>
-      i === 0 ? j : j === 0 ? i : 0,
-    ),
-  );
-  const at = (i: number, j: number) => rows[i]?.[j] ?? Infinity;
-  for (let i = 1; i <= a.length; i++) {
-    const row = rows[i] ?? [];
-    for (let j = 1; j <= b.length; j++) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      let best = Math.min(
-        at(i - 1, j) + 1,
-        at(i, j - 1) + 1,
-        at(i - 1, j - 1) + cost,
-      );
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
-        best = Math.min(best, at(i - 2, j - 2) + 1);
-      }
-      row[j] = best;
-    }
-  }
-  return at(a.length, b.length);
-}
-
-// Within two edits and a third of the word's length, so a short typo
-// isn't matched to an unrelated word.
-function nearest(given: string, known: readonly string[]): string | undefined {
-  const most = Math.min(2, Math.max(1, Math.floor(given.length / 3)));
-  let best: { word: string; distance: number } | undefined;
-  for (const word of known) {
-    const distance = editDistance(given, word);
-    if (distance <= most && (best === undefined || distance < best.distance)) {
-      best = { word, distance };
-    }
-  }
-  return best?.word;
 }
 
 // ` (did you mean --json?)`, or nothing when no known word is near, so a

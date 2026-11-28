@@ -1,5 +1,7 @@
 #!/usr/bin/env bun
 
+import { fileURLToPath } from "node:url";
+
 import {
   filterTasks,
   formerTaskIds,
@@ -105,6 +107,19 @@ function pairKey(t: RegisteredTask, id: string = taskId(t)): string {
 function pairKeys(t: RegisteredTask): string[] {
   return [taskId(t), ...formerTaskIds(t)].map((id) => pairKey(t, id));
 }
+
+// Both sides' suites register their tasks with this ostia, the one that
+// reads them. A suite imports "ostia" by name, and in a repository that
+// holds ostia itself, as a workspace package, the base tree's copy of the
+// suite would find the base tree's copy of ostia, register there, and
+// pair nothing.
+const OSTIA = fileURLToPath(new URL("../index.ts", import.meta.url));
+Bun.plugin({
+  name: "ostia-ab-one-registry",
+  setup(build) {
+    build.onResolve({ filter: /^ostia$/ }, () => ({ path: OSTIA }));
+  },
+});
 
 async function importTasks(suiteFile: string): Promise<RegisteredTask[]> {
   resetRegistry();

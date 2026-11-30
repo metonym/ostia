@@ -25,7 +25,7 @@ group("ids", () => {
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/metonym/ostia/master/.github/assets/bench-dark.svg">
-  <img alt="ostia bench suite.ts as it runs: a progress bar at task 1 of 2, dedupe 2,000, then at 2 of 2, sort 2,000, then the result: fastest dedupe 2,000 at 18.4 µs, sort 2,000 at 97.9 µs, 5.31 times as long, each with its noise and instructions per call" src="https://raw.githubusercontent.com/metonym/ostia/master/.github/assets/bench-light.svg">
+  <img alt="ostia bench suite.ts as it runs: a progress bar at task 1 of 2, dedupe 2,000, then at 2 of 2, sort 2,000, then the result: fastest dedupe 2,000 at 18.6 µs, sort 2,000 at 96.8 µs, 5.19 times as long, each with its noise and instructions per call" src="https://raw.githubusercontent.com/metonym/ostia/master/.github/assets/bench-light.svg">
 </picture>
 
 **It tells you when a change made something slower.**

@@ -442,14 +442,11 @@ export interface AbSummary {
   verdict: "pass" | "fail";
 }
 
-// compat: annotated, since Bun 1.4.6 canary's declaration build overflows
-// its stack when another module imports a type taken with `typeof` from
-// an unannotated array (WarningCode, below).
 /**
  * Every `Warning.code`. A runtime array so a test can assert each
  * is emitted.
  */
-export const WARNING_CODES: readonly [
+export const WARNING_CODES = [
   "slow-first-run",
   "outliers-detected",
   "fast-command",
@@ -468,26 +465,7 @@ export const WARNING_CODES: readonly [
   "peak-hidden",
   "suite-changed",
   "repeats-disagree",
-] = [
-  "slow-first-run",
-  "outliers-detected",
-  "fast-command",
-  "nonzero-exit",
-  "artifact-missing",
-  "empty-profile",
-  "low-sample-count",
-  "thin-comparison",
-  "noisy-machine",
-  "skipped",
-  "jit-cold",
-  "timeout",
-  "aborted",
-  "time-source-no-match",
-  "environment-mismatch",
-  "peak-hidden",
-  "suite-changed",
-  "repeats-disagree",
-];
+] as const;
 
 export type WarningCode = (typeof WARNING_CODES)[number];
 

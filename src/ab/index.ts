@@ -28,6 +28,7 @@ import {
   stampRunWarnings,
   uniqueTmpDir,
 } from "../bench/support.ts";
+import { mapLimit } from "../bounded.ts";
 import { nowMs, processEnv } from "../config/env.ts";
 import { type BenchProject, DEFAULT_OUT_DIR } from "../config/index.ts";
 import { errorMessage, OstiaUsageError } from "../errors.ts";
@@ -58,6 +59,10 @@ import type {
   AbRunnerPlan,
   AbRunnerProgress,
 } from "./ab-runner.ts";
+
+// Files read at once, so a run with many suites or saved baselines stays
+// under any limit on open files.
+const READS_IN_FLIGHT = 32;
 
 /** What `ab()` is doing, for `onProgress`. Counts start at 1. */
 export type AbProgress =
@@ -912,8 +917,10 @@ export async function ab(opts: AbOptions): Promise<ProfileDocument> {
   // A suite whose text changed may time something else on each side (a
   // fixed fixture, a new input), so its tasks are marked. The base copy
   // carries the salt; nothing else differs in an unchanged file.
-  const suiteChanged = await Promise.all(
-    candSuites.map(async (suite, s) => {
+  const suiteChanged = await mapLimit(
+    candSuites,
+    READS_IN_FLIGHT,
+    async (suite, s) => {
       if (!baseSuites[s]) return false;
       const base = await Bun.file(baseSuites[s]).text();
       const cand = await Bun.file(suite).text();
@@ -921,7 +928,7 @@ export async function ab(opts: AbOptions): Promise<ProfileDocument> {
         (base.endsWith(BASE_SALT) ? base.slice(0, -BASE_SALT.length) : base) !==
         cand
       );
-    }),
+    },
   );
   const launches = resolveSuiteLaunches(opts.suites, cwd, opts, opts.projects);
 

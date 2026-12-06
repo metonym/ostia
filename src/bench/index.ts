@@ -1,3 +1,4 @@
+import { mapLimit } from "../bounded.ts";
 import {
   type BenchConfig,
   type BenchProject,
@@ -30,6 +31,10 @@ import {
   stampRunWarnings,
   uniqueTmpDir,
 } from "./support.ts";
+
+// Files read at once, so a run with many suites or saved baselines stays
+// under any limit on open files.
+const READS_IN_FLIGHT = 32;
 
 export interface BenchOptions {
   suites: string[];
@@ -436,18 +441,22 @@ export async function bench(opts: BenchOptions): Promise<ProfileDocument> {
     );
 
     // A suite killed mid-run wrote neither file, so it contributes no tasks.
-    const planTasks = await Promise.all(
-      primaries.map(async (p): Promise<PlannedTask[]> => {
+    const planTasks = await mapLimit(
+      primaries,
+      READS_IN_FLIGHT,
+      async (p): Promise<PlannedTask[]> => {
         if (!(await Bun.file(p.planPath).exists())) return [];
         const plan: unknown = await Bun.file(p.planPath).json();
         if (!isPlan(plan)) {
           throw new Error(`bench: unreadable plan for ${p.suite.given}`);
         }
         return plan.tasks;
-      }),
+      },
     );
-    const primaryDocs = await Promise.all(
-      primaries.map(async (p) => {
+    const primaryDocs = await mapLimit(
+      primaries,
+      READS_IN_FLIGHT,
+      async (p) => {
         const doc = await loadIfExists(p.outPath);
         if (doc) return { doc, whole: true };
         // A suite stopped mid-run wrote no document, so its finished tasks
@@ -461,7 +470,7 @@ export async function bench(opts: BenchOptions): Promise<ProfileDocument> {
           ),
           whole: false,
         };
-      }),
+      },
     );
     const plans = primaries.map((p, i) => ({
       suite: p.suite,
@@ -494,12 +503,10 @@ export async function bench(opts: BenchOptions): Promise<ProfileDocument> {
       })),
     );
     const isolatedDocs = new Map<PlannedTask, ProfileDocument>();
-    await Promise.all(
-      isolated.map(async (item) => {
-        const doc = await loadIfExists(item.outPath);
-        if (doc) isolatedDocs.set(item.task, doc);
-      }),
-    );
+    await mapLimit(isolated, READS_IN_FLIGHT, async (item) => {
+      const doc = await loadIfExists(item.outPath);
+      if (doc) isolatedDocs.set(item.task, doc);
+    });
 
     // Phase 3: each `peakMem` task's first call, alone in a fresh process,
     // since memory an earlier call freed would hide part of its peak.

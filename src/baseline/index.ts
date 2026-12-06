@@ -1,7 +1,12 @@
+import { mapLimit } from "../bounded.ts";
 import { measureConfigWorkloads } from "../ci/index.ts";
 import { baselinePath, type OstiaConfig } from "../config/index.ts";
 import { createDocument, loadDocument, saveDocument } from "../ir/document.ts";
 import type { GitMetadata } from "../ir/types.ts";
+
+// Files read at once, so a run with many suites or saved baselines stays
+// under any limit on open files.
+const READS_IN_FLIGHT = 32;
 
 // Writes to `<baselineDir>/<name>.json` (default `config.baseline`).
 // Always measures fresh: a baseline never holds a cached `ci` run.
@@ -46,8 +51,10 @@ export async function listBaselines(
     return [];
   }
 
-  const infos = await Promise.all(
-    names.map(async (name): Promise<BaselineInfo | undefined> => {
+  const infos = await mapLimit(
+    names,
+    READS_IN_FLIGHT,
+    async (name): Promise<BaselineInfo | undefined> => {
       const path = baselinePath(config, name);
       try {
         const doc = await loadDocument(path);
@@ -63,7 +70,7 @@ export async function listBaselines(
       } catch {
         return undefined;
       }
-    }),
+    },
   );
   return infos.filter((info) => info !== undefined);
 }

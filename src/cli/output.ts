@@ -28,18 +28,31 @@ const errOut = (text: string) => Bun.write(Bun.stderr, text);
  * `error` event.
  */
 export type CliErrorCode =
+  /** A flag, argument, command, ref or suite file is unknown or wrong. */
   | "invalid-flag"
+  /** No config file, a `--config` that isn't there, or no workloads. */
   | "config-missing"
+  /** The config file has a key or value ostia doesn't take. */
   | "config-invalid"
+  /** A baseline that isn't saved, or workloads with none in it. */
   | "baseline-missing"
+  /** A comparison or A/B run that paired no workload. */
   | "no-matches"
+  /** A run failed outside its commands: a program not on $PATH. */
   | "spawn-failed"
+  /** An A/B side's suite failed outside any task. */
   | "suite-failed"
+  /** A command or an A/B setup failed, or measured nothing clean. */
   | "command-failed"
+  /** A run was killed at `--timeout`. */
   | "timeout"
+  /** `--time-source` matched none of a run's output. */
   | "time-source-no-match"
+  /** A document to compare, report or check against won't load. */
   | "document-load-failed"
+  /** A visualization of a document with no CPU profile. */
   | "no-cpu-evidence"
+  /** A failure ostia didn't anticipate: a bug, or the environment. */
   | "internal";
 
 /** Thrown to abort a command with exit 2; the dispatcher reports it. */

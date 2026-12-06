@@ -5,9 +5,9 @@ import { DRIFT_BUDGET_MS, measureNoiseFloor } from "./noise.ts";
 
 const LOAD_WARNING_FRACTION = 0.75;
 
-// perf: takes 25 to 50 ms (runs the noise-floor workload), or the
-// `noiseBudgetMs` asked for, so call it once per invocation, never
-// per workload.
+// perf[captureEnvironment]: takes 25 to 50 ms (runs the noise-floor
+// workload), or the `noiseBudgetMs` asked for, so call it once per
+// invocation, never per workload.
 export function captureEnvironment(noiseBudgetMs?: number): Environment {
   const [loadAvg1 = 0, loadAvg5 = 0] = os.loadavg();
   return {

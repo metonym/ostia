@@ -653,8 +653,8 @@ export async function paintFor(
   fd: 1 | 2,
   forced: boolean | undefined = forcedColor(process.argv),
 ): Promise<Paint> {
-  // perf: imported lazily, since loading node:tty up front costs every
-  // invocation about 4 ms (median of 150 runs, before and after).
+  // perf[import node:tty]: imported lazily, since loading node:tty up
+  // front costs every invocation about 4 ms (3.7 against Bun alone).
   const { isatty } = await import("node:tty");
   const env = processEnv();
   return wantsColor(forced, isatty(fd), env, isAgent(env))

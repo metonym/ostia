@@ -111,8 +111,8 @@ function askedFormat(): string | undefined {
 // Machine errors are for scripts and agents: stderr isn't a terminal, or a
 // machine `--format` was asked for.
 async function wantsMachineErrors(): Promise<boolean> {
-  // perf: imported lazily, since loading node:tty up front costs every
-  // invocation ~15ms.
+  // perf[import node:tty]: imported lazily, since loading node:tty up
+  // front costs every invocation about 4 ms.
   const { isatty } = await import("node:tty");
   return !isatty(2) || MACHINE_FORMATS.has(askedFormat() ?? "");
 }

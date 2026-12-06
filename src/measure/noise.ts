@@ -9,8 +9,8 @@ const MIN_MS = 25;
 const MAX_MS = 50;
 const CHECK_EVERY = 16;
 const STABLE_PCT = 1;
-// perf: the end-of-run check only needs the median, for drift, and the
-// median holds from 25 ms.
+// perf[noise floor median at 25 ms]: the end-of-run check only needs the
+// median, for drift, and the median holds from 25 ms.
 export const DRIFT_BUDGET_MS = 25;
 // Keeps a trial in the microsecond range so timer resolution
 // doesn't dominate.

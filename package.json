@@ -23,5 +23,9 @@
   },
   "engines": {
     "bun": ">=1.4.0"
-  }
+  },
+  "sideEffects": [
+    "./src/ab/ab-runner.ts",
+    "./src/bench/runner.ts"
+  ]
 }

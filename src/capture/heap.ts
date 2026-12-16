@@ -21,10 +21,8 @@ export async function runHeapCapture(
     opts,
     [
       "--heap-prof",
-      "--heap-prof-dir",
-      opts.artifactDir,
-      "--heap-prof-name",
-      opts.fileName,
+      `--heap-prof-dir=${opts.artifactDir}`,
+      `--heap-prof-name=${opts.fileName}`,
     ],
     { what: "a heap snapshot", kind: "heap" },
   );

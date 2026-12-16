@@ -15,7 +15,9 @@ interface CpuCaptureResult {
 }
 
 // BUN_CPU_PROFILE is documented but doesn't work on Bun 1.4.0,
-// hence flags/BUN_OPTIONS.
+// hence flags/BUN_OPTIONS. compat: each value joins its flag with `=`,
+// since `bun test` reads a separate value as a path, and `bun --flag
+// value test` then runs a script named `test`.
 export async function runCpuCapture(
   opts: CpuCaptureOptions,
 ): Promise<CpuCaptureResult> {
@@ -23,12 +25,9 @@ export async function runCpuCapture(
     opts,
     [
       "--cpu-prof",
-      "--cpu-prof-dir",
-      opts.artifactDir,
-      "--cpu-prof-name",
-      opts.fileName,
-      "--cpu-prof-interval",
-      String(opts.intervalUs),
+      `--cpu-prof-dir=${opts.artifactDir}`,
+      `--cpu-prof-name=${opts.fileName}`,
+      `--cpu-prof-interval=${String(opts.intervalUs)}`,
     ],
     { what: "a .cpuprofile", kind: "CPU" },
   );

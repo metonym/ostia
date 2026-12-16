@@ -8,6 +8,16 @@ function escapeBunOption(flag: string): string {
   return flag.replace(/[\s"']/g, "\\$&");
 }
 
+const JOINED_WITH_SPACE = /^(--[^=\s]+)=(.*\s.*)$/;
+
+// compat: Bun splits `--flag=a\ b` at the escaped space, though it keeps
+// `a\ b` whole, so such a value goes on its own. That form still breaks
+// `bun test`, which reads it as a path, but only for a path with spaces.
+function bunOptionTokens(flag: string): string[] {
+  const joined = JOINED_WITH_SPACE.exec(flag);
+  return joined ? [joined[1] ?? "", joined[2] ?? ""] : [flag];
+}
+
 export function withBunFlags(
   argv: string[],
   flags: string[],
@@ -23,7 +33,7 @@ export function withBunFlags(
   for (const [key, value] of Object.entries({ ...processEnv(), ...env })) {
     if (value !== undefined) merged[key] = value;
   }
-  const ours = flags.map(escapeBunOption).join(" ");
+  const ours = flags.flatMap(bunOptionTokens).map(escapeBunOption).join(" ");
   return {
     argv,
     env: {

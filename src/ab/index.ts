@@ -414,8 +414,10 @@ async function extractTree(
   const tmp = `${dir}.tmp-${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
   await removeDir(tmp);
   await mkdir(tmp, { recursive: true });
+  // From the top: in a subdirectory, git archives only that directory,
+  // and the tree is cached for the whole repo.
   const archive = Bun.spawn(["git", "archive", "--format=tar", sha], {
-    cwd: setup.cwd,
+    cwd: setup.toplevel,
     stdout: "pipe",
     stderr: "pipe",
   });

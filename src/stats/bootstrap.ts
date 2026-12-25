@@ -1,7 +1,7 @@
 import { percentile } from "./index.ts";
 
 // Seeded PRNG, deterministic across platforms (32-bit integer math only).
-export function mulberry32(seed: number): () => number {
+function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) | 0;

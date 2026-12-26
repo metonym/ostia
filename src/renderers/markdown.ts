@@ -371,7 +371,7 @@ function timingSection(
   } of pivots) {
     const rowValues: ParamValue[] = [];
     const colValues: ParamValue[] = [];
-    const medianAt = new Map<string, number>();
+    const medians = new Map<ParamValue, Map<ParamValue, number>>();
     for (const { run, workload } of groupRows) {
       const v1 = workload?.params?.[key1];
       const v2 = workload?.params?.[key2];
@@ -380,7 +380,8 @@ function timingSection(
       if (v1 === undefined || v2 === undefined) continue;
       if (!rowValues.includes(v1)) rowValues.push(v1);
       if (!colValues.includes(v2)) colValues.push(v2);
-      medianAt.set(`${v1} ${v2}`, run.timing.median);
+      const row = medians.get(v1) ?? new Map<ParamValue, number>();
+      medians.set(v1, row.set(v2, run.timing.median));
     }
     lines.push(
       `### ${cell(group)} (${cell(key1)} × ${cell(key2)})`,
@@ -390,7 +391,7 @@ function timingSection(
         rowValues.map((v1) => [
           cell(v1),
           ...colValues.map((v2) => {
-            const median = medianAt.get(`${v1} ${v2}`);
+            const median = medians.get(v1)?.get(v2);
             return median === undefined ? "-" : formatDuration(median);
           }),
         ]),

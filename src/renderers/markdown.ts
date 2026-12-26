@@ -446,7 +446,7 @@ function cpuDetail(run: Measurement): string[] {
     ...mdTable(
       ["Self %", "Self (ms)", "Total (ms)", "Frame"],
       topSelfFrames(cpu, TOP_FRAMES).map((f) => [
-        `${f.pct}%`,
+        `${f.pct.toFixed(1)}%`,
         formatUsAsMs(f.selfUs),
         formatUsAsMs(f.totalUs),
         cell(frameName(f.frame)),

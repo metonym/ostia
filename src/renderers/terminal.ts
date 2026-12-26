@@ -1249,7 +1249,7 @@ function instrumentedBlocks(doc: ProfileDocument, paint: Paint): string[][] {
             frames.map((f) => ({
               branch: "",
               name: f.frame?.name || "(anonymous)",
-              cells: [toDuration(f.selfUs * 1e3), toShare(Number(f.pct))],
+              cells: [toDuration(f.selfUs * 1e3), toShare(f.pct)],
             })),
             [1, 2],
             paint,

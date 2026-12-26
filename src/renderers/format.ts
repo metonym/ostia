@@ -51,14 +51,14 @@ export function topSelfFrames(
   frame: Frame | undefined;
   selfUs: number;
   totalUs: number;
-  pct: string;
+  pct: number;
 }[] {
   const totalSelfUs = cpu.totals.reduce((s, t) => s + t.selfUs, 0) || 1;
   return cpu.totals.slice(0, limit).map((t) => ({
     frame: cpu.frames[t.frameIx],
     selfUs: t.selfUs,
     totalUs: t.totalUs,
-    pct: ((t.selfUs / totalSelfUs) * 100).toFixed(1),
+    pct: (t.selfUs / totalSelfUs) * 100,
   }));
 }
 

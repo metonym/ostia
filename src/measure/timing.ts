@@ -163,7 +163,10 @@ export function createTimingPhase(
       if (done()) return 1;
       if (samples !== undefined) return i / samples;
       // Both must be met, so the one further from it is how far along.
-      return Math.min(i / Math.max(minSamples, 1), totalNs / budgetNs);
+      return Math.min(
+        i / Math.max(minSamples, 1),
+        budgetNs === 0 ? 1 : totalNs / budgetNs,
+      );
     },
     result(): TimingPhaseResult {
       // Excluded, never a `wallNs` fallback: that would mix wall time into a

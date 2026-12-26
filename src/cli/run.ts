@@ -1286,7 +1286,7 @@ async function baselineShowCommand(argv: string[]): Promise<number> {
   if (!name) throw missingArgument("baseline show", "a baseline name");
   assertBaselineName(name);
 
-  const parsed = parseFlags<ReportArgs>(rest, {
+  const parsed = parseFlags<ReportArgs>(await addDefaultFormat(rest), {
     command: "baseline show",
     flags: { ...REPORT_FLAGS, ...CONFIG_FLAGS },
     args: { format: "table", help: false },
@@ -1404,18 +1404,23 @@ function unknownCommand(given: string, commands: readonly string[]): string {
   return `Unknown subcommand "${given}"${didYouMean(given, commands)}. Run "ostia --help".`;
 }
 
+async function addDefaultFormat(argv: string[]): Promise<string[]> {
+  const chosen = withDefaultFormat(argv);
+  if (chosen.notice) await Bun.write(Bun.stderr, chosen.notice);
+  return chosen.argv;
+}
+
 // The commands that take `--format`, so the only ones a default
-// format can be added to.
+// format can be added to. `baseline show` adds its own, since `save` and
+// `list` take none.
 const FORMATTED = new Set(["time", "bench", "ab", "compare", "report", "ci"]);
 
 export async function main(): Promise<number> {
   const [subcommand, ...given] = process.argv.slice(2);
-  let rest = given;
-  if (subcommand !== undefined && FORMATTED.has(subcommand)) {
-    const chosen = withDefaultFormat(given);
-    rest = chosen.argv;
-    if (chosen.notice) await Bun.write(Bun.stderr, chosen.notice);
-  }
+  const rest =
+    subcommand !== undefined && FORMATTED.has(subcommand)
+      ? await addDefaultFormat(given)
+      : given;
   return dispatchSubcommand(
     subcommand,
     rest,

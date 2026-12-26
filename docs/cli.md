@@ -1032,7 +1032,7 @@ error (exit 2).
 | `concise` | One line per task, then its warnings; alias `agent` |
 | `events` | One JSON object per timing measurement ([agent-protocol.md](agent-protocol.md)); alias `minimal` |
 | `collapsed` | Folded stacks, `root;a;b 42`, for `flamegraph.pl` and similar tools |
-| `mermaid` | Call tree, top 15 frames by total time |
+| `mermaid` | Call tree: the top 15 nodes by self time, and every caller above them |
 | `speedscope` | Sampled-profile JSON for speedscope.app |
 | `cpuprofile` | The original `.cpuprofile` artifact, verbatim (`cpu-prof`/`inspector` origins only) |
 

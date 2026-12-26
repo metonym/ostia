@@ -576,6 +576,7 @@ function isRunnerPlan(v: unknown): v is AbRunnerPlan {
       (m) =>
         isRecord(m) &&
         typeof m.workloadId === "string" &&
+        typeof m.baseWorkloadId === "string" &&
         typeof m.alloc === "boolean" &&
         typeof m.peakMem === "boolean",
     )

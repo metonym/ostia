@@ -73,6 +73,8 @@ export interface AbRunnerOpts {
 /** A paired task and the memory readings it wants. */
 export interface AbMemoryTask {
   workloadId: string;
+  /** The task's id in the base suite, which differs after a rename. */
+  baseWorkloadId: string;
   alloc: boolean;
   peakMem: boolean;
 }
@@ -262,7 +264,9 @@ async function measureMemory(
   memoryFor: NonNullable<AbRunnerOpts["memoryFor"]>,
   preload: string[],
 ): Promise<number> {
-  const { workloadId, side } = memoryFor;
+  const { side } = memoryFor;
+  const workloadId =
+    side === "base" ? memoryFor.baseWorkloadId : memoryFor.workloadId;
   // The `measurePeakMem` baseline waits until ostia, which the suite
   // imports, is loaded, so ostia's own load isn't counted in the peak.
   const sampler = memoryFor.peakMem ? await startRssSampler() : undefined;
@@ -434,6 +438,7 @@ async function main(): Promise<number> {
       memory: pairs
         .map((p) => ({
           workloadId: p.workload.id,
+          baseWorkloadId: taskWorkload(candSuite, p.base).id,
           alloc: taskAlloc(p.cand, opts.alloc ?? false),
           peakMem: taskPeakMem(p.cand, opts.peakMem ?? false),
         }))

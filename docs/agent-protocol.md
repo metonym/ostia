@@ -212,7 +212,7 @@ the line on stderr still says why.
 | `command-failed` | A command had a non-ignored non-zero exit (`time`, `ci`), or produced no samples for another reason; an `ab` setup command (`--base-setup`) failed. |
 | `timeout` | `time`: a command produced no samples because its trials timed out. |
 | `time-source-no-match` | `time`: a command produced no samples because no trial's output matched `--time-source`. |
-| `document-load-failed` | `compare`/`report` couldn't read a document (missing file, invalid JSON, unsupported schema version). |
+| `document-load-failed` | `compare`, `report` or `baseline list` couldn't read a document (missing file, invalid JSON, unsupported schema version). |
 | `no-cpu-evidence` | A visualization format was requested for a document with no CPU measurement. |
 | `internal` | An unexpected error (a bug in ostia); the message carries the stack. |
 

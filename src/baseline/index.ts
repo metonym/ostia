@@ -51,26 +51,21 @@ export async function listBaselines(
     return [];
   }
 
-  const infos = await mapLimit(
+  return mapLimit(
     names,
     READS_IN_FLIGHT,
-    async (name): Promise<BaselineInfo | undefined> => {
+    async (name): Promise<BaselineInfo> => {
       const path = baselinePath(config, name);
-      try {
-        const doc = await loadDocument(path);
-        return {
-          name,
-          path,
-          createdAt: doc.createdAt,
-          toolVersion: doc.toolVersion,
-          bunVersion: doc.bunVersion,
-          workloads: doc.workloads.length,
-          ...(doc.git !== undefined && { git: doc.git }),
-        };
-      } catch {
-        return undefined;
-      }
+      const doc = await loadDocument(path);
+      return {
+        name,
+        path,
+        createdAt: doc.createdAt,
+        toolVersion: doc.toolVersion,
+        bunVersion: doc.bunVersion,
+        workloads: doc.workloads.length,
+        ...(doc.git !== undefined && { git: doc.git }),
+      };
     },
   );
-  return infos.filter((info) => info !== undefined);
 }

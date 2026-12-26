@@ -1262,7 +1262,11 @@ async function baselineListCommand(argv: string[]): Promise<number> {
   if (help) return showHelp("baseline", true);
 
   const config = await requireConfig(undefined, configPath);
-  const infos = await listBaselines(config);
+  const infos = await orFail(
+    "document-load-failed",
+    "Failed to list the baselines",
+    () => listBaselines(config),
+  );
   if (infos.length === 0) {
     await out(`No baselines found in ${config.baselineDir}.\n`);
     return 0;

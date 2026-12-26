@@ -1187,7 +1187,8 @@ Every subcommand takes `--config PATH`.
 and writes `<baselineDir>/<name>.json`
 (default name: the config's `baseline` field, or `main`).
 `list` takes no arguments and prints each saved baseline's name,
-workload count, creation date, ostia version and git state.
+workload count, creation date, ostia version and git state;
+a file it can't read exits 2 with `document-load-failed`.
 `show` renders one like `ostia report`
 and takes the same `--format`/`--measurement`/`--out-dir` flags
 (with the same restriction to the visualization formats);

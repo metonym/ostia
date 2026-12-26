@@ -97,14 +97,17 @@ interface CiSummary {
  */
 export class BaselineError extends OstiaUsageError {}
 
+const saveCommand = (path: string) =>
+  `ostia baseline save ${path
+    .slice(path.lastIndexOf("/") + 1)
+    .replace(/\.json$/, "")}`;
+
 export class BaselineNotFoundError extends BaselineError {
   readonly path: string;
 
   constructor(path: string) {
     super(
-      `No baseline document at ${path}. Create one with: ostia baseline save ${path
-        .slice(path.lastIndexOf("/") + 1)
-        .replace(/\.json$/, "")}`,
+      `No baseline document at ${path}. Create one with: ${saveCommand(path)}`,
     );
     this.path = path;
   }
@@ -120,7 +123,7 @@ export class MissingBaselineError extends BaselineError {
 
   constructor(path: string, missing: number, total: number) {
     super(
-      `${missing} of ${total} configured workload(s) have no matching row in baseline ${path} (by workload id). Re-seed with: ostia baseline save`,
+      `${missing} of ${total} configured workload(s) have no matching row in baseline ${path} (by workload id). Re-seed with: ${saveCommand(path)}`,
     );
     this.path = path;
     this.missing = missing;

@@ -16,6 +16,7 @@ import {
   runWarnings,
   timingRuns,
   workloadsById,
+  workloadsByRun,
 } from "./select.ts";
 import type { Renderer, RenderResult } from "./types.ts";
 
@@ -47,11 +48,12 @@ function warningLines(label: string, warnings: readonly Warning[]): string[] {
 
 function timingLines(doc: ProfileDocument): string[] {
   const memory = memoryReadings(doc);
-  const byId = new Map(timingRuns(doc).map((run) => [run.workloadId, run]));
-  const empty = new Map(noSampleRuns(doc).map((run) => [run.workloadId, run]));
+  const byRun = workloadsByRun(doc);
+  const runs = new Map(timingRuns(doc).map((run) => [byRun.get(run), run]));
+  const empty = new Map(noSampleRuns(doc).map((run) => [byRun.get(run), run]));
   const measured: TimingRow[] = [];
   for (const workload of doc.workloads) {
-    const run = byId.get(workload.id);
+    const run = runs.get(workload);
     if (run) measured.push({ run, workload });
   }
   const ratios = relativeRatios(measured);
@@ -59,8 +61,8 @@ function timingLines(doc: ProfileDocument): string[] {
   const warnings: string[] = [];
   for (const workload of doc.workloads) {
     const label = workloadLabel(workload);
-    const run = byId.get(workload.id);
-    const noSamples = empty.get(workload.id);
+    const run = runs.get(workload);
+    const noSamples = empty.get(workload);
     if (run) {
       const { median, mad } = run.timing;
       const unit = pickDurationUnit(median);

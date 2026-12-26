@@ -389,13 +389,11 @@ async function timeCommand(argv: string[]): Promise<number> {
 
   // A failing command is exit 2 (couldn't measure), not 1, because 1 is
   // reserved for compare/ci's regression verdict.
-  const timingRuns = doc.workloads.map((w) =>
-    doc.measurements.find((m) => m.workloadId === w.id && m.phase === "timing"),
-  );
+  const timingRuns = doc.measurements.filter((m) => m.phase === "timing");
   const nonZero = timingRuns.some(
-    (m) => m?.timing && isHarnessFailure(m, parsed.ignoreExitCodes),
+    (m) => m.timing && isHarnessFailure(m, parsed.ignoreExitCodes),
   );
-  if (nonZero || timingRuns.some((m) => !m?.timing)) {
+  if (nonZero || timingRuns.some((m) => !m.timing)) {
     const warned = (code: string) =>
       doc.measurements.some((m) => m.warnings.some((w) => w.code === code));
     const code: CliErrorCode = nonZero

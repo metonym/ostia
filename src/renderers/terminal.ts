@@ -69,6 +69,7 @@ import {
   type TimingRun,
   timingRuns,
   workloadsById,
+  workloadsByRun,
 } from "./select.ts";
 import type { Renderer, RenderResult } from "./types.ts";
 
@@ -285,12 +286,13 @@ interface TimingRowItem {
 }
 
 function timingRows(doc: ProfileDocument): TimingRowItem[] {
-  const runs = new Map(timingRuns(doc).map((r) => [r.workloadId, r]));
-  const empty = new Map(noSampleRuns(doc).map((r) => [r.workloadId, r]));
+  const byRun = workloadsByRun(doc);
+  const runs = new Map(timingRuns(doc).map((r) => [byRun.get(r), r]));
+  const empty = new Map(noSampleRuns(doc).map((r) => [byRun.get(r), r]));
   // Workload order, so a skipped task prints in its group's place.
   return doc.workloads.flatMap((workload): TimingRowItem[] => {
-    const run = runs.get(workload.id);
-    const none = empty.get(workload.id);
+    const run = runs.get(workload);
+    const none = empty.get(workload);
     const group = groupOf(workload);
     if (run) return [{ workload, group, run }];
     if (none) return [{ workload, group, empty: none }];
@@ -316,11 +318,11 @@ function timingReport(
     row.run ? [{ ...row, run: row.run }] : [],
   );
   const ratios = relativeRatios(measured);
-  const ratioById = new Map(
-    [...(ratios ?? [])].map(([row, ratio]) => [row.workload.id, ratio]),
+  const ratioByWorkload = new Map(
+    [...(ratios ?? [])].map(([row, ratio]) => [row.workload, ratio]),
   );
   const times = new Map(
-    measured.map((row) => [row.workload.id, cpuTimes(row.run)]),
+    measured.map((row) => [row.workload, cpuTimes(row.run)]),
   );
   const hasTimes = [...times.values()].some(Boolean);
   const hasInstructions = measured.some((row) => row.run.instructions);
@@ -356,7 +358,7 @@ function timingReport(
       ? [
           toDuration(run.timing.median),
           paint.dim(toNoise(run.timing.mad, run.timing.median)),
-          ...(hasTimes ? timesCells(times.get(row.workload.id)) : []),
+          ...(hasTimes ? timesCells(times.get(row.workload)) : []),
           ...(hasInstructions
             ? [run.instructions ? toCount(run.instructions.median) : ""]
             : []),
@@ -371,7 +373,13 @@ function timingReport(
             ? [readings?.peak === undefined ? "" : toBytes(readings.peak)]
             : []),
           ...(ratios
-            ? [ratioCell(ratioById.get(row.workload.id), row.workload, paint)]
+            ? [
+                ratioCell(
+                  ratioByWorkload.get(row.workload),
+                  row.workload,
+                  paint,
+                ),
+              ]
             : []),
         ]
       : [status ?? "", ...Array.from({ length: blanks }, () => "")];
@@ -1216,10 +1224,10 @@ function captureHeading(
 // One block per CPU profile or heap snapshot, since each is a run of its
 // own: what it captured, then its heaviest frames or commonest types.
 function instrumentedBlocks(doc: ProfileDocument, paint: Paint): string[][] {
-  const byWorkload = workloadsById(doc);
+  const byRun = workloadsByRun(doc);
   return doc.measurements.flatMap((run): string[][] => {
     if (run.phase !== "cpu" && run.phase !== "heap") return [];
-    const label = labelOrId(byWorkload.get(run.workloadId), run.workloadId);
+    const label = labelOrId(byRun.get(run), run.workloadId);
     const lines: string[] = [];
     if (run.phase === "cpu") {
       const detail = run.cpu

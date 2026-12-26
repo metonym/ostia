@@ -18,7 +18,7 @@ import {
   noSampleRuns,
   skippedWorkloads,
   timingRuns,
-  workloadsById,
+  workloadsByRun,
 } from "./select.ts";
 import type { Renderer, RenderResult } from "./types.ts";
 
@@ -339,11 +339,11 @@ function statlessLine(
 }
 
 function runLines(doc: ProfileDocument): MinimalRunLine[] {
-  const byWorkload = workloadsById(doc);
+  const byRun = workloadsByRun(doc);
   const noiseFloorPct = doc.environment?.noise.floorPct;
-  const withWorkload = <R extends { workloadId: string }>(run: R) => ({
+  const withWorkload = <R extends Measurement>(run: R) => ({
     run,
-    workload: byWorkload.get(run.workloadId),
+    workload: byRun.get(run),
   });
   const timingRows = timingRuns(doc).map(withWorkload);
   const ratios = relativeRatios(timingRows);
@@ -384,7 +384,7 @@ function runLines(doc: ProfileDocument): MinimalRunLine[] {
     ),
   );
   const noSampleLines = noSampleRuns(doc).flatMap((run) => {
-    const workload = byWorkload.get(run.workloadId);
+    const workload = byRun.get(run);
     if (!workload) return [];
     const comparison = comparisonByRun.get(run.id);
     return statlessLine(
@@ -481,7 +481,7 @@ function runLines(doc: ProfileDocument): MinimalRunLine[] {
   });
 
   const threwLines = threwRuns(doc).map((run): MinimalRunLine => {
-    const workload = byWorkload.get(run.workloadId);
+    const workload = byRun.get(run);
     const line: MinimalRunLine = {
       event: "run",
       protocolVersion: MINIMAL_PROTOCOL_VERSION,

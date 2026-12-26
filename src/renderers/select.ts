@@ -29,6 +29,25 @@ export function workloadsById(doc: ProfileDocument): Map<string, Workload> {
   return new Map(doc.workloads.map((w) => [w.id, w]));
 }
 
+// A label isn't part of a workload's id, so the same command timed twice
+// shares one: the nth timing run under an id belongs to its nth workload,
+// and a capture to the timing run before it.
+export function workloadsByRun(
+  doc: ProfileDocument,
+): Map<Measurement, Workload> {
+  const sameId = Map.groupBy(doc.workloads, (w) => w.id);
+  const timedCounts = new Map<string, number>();
+  const byRun = new Map<Measurement, Workload>();
+  for (const m of doc.measurements) {
+    let timed = timedCounts.get(m.workloadId) ?? 0;
+    if (m.phase === "timing") timedCounts.set(m.workloadId, ++timed);
+    const same = sameId.get(m.workloadId);
+    const workload = same?.[Math.max(timed - 1, 0)] ?? same?.at(-1);
+    if (workload) byRun.set(m, workload);
+  }
+  return byRun;
+}
+
 export function timingRuns(doc: ProfileDocument): TimingRun[] {
   return doc.measurements.filter(
     (r): r is TimingRun => r.phase === "timing" && r.timing !== undefined,

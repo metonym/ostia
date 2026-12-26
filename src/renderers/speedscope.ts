@@ -1,7 +1,7 @@
 import type { ProfileDocument } from "../ir/types.ts";
 import { buildDenseTree, renderCpuFiles } from "./cpu-tree.ts";
 import { frameName } from "./format.ts";
-import { workloadsById } from "./select.ts";
+import { workloadsByRun } from "./select.ts";
 import type { Renderer, RenderResult, VizOptions } from "./types.ts";
 
 const SCHEMA_URL = "https://www.speedscope.app/file-format-schema.json";
@@ -13,7 +13,7 @@ export const speedscopeRenderer: Renderer<VizOptions> = {
     options: VizOptions = {},
   ): Promise<RenderResult> {
     return Promise.try(() => {
-      const byWorkload = workloadsById(doc);
+      const byRun = workloadsByRun(doc);
 
       return renderCpuFiles(doc, options, "speedscope.json", (run) => {
         const { cpu } = run;
@@ -35,7 +35,7 @@ export const speedscopeRenderer: Renderer<VizOptions> = {
           const ix = tree.indexOf(id);
           return (ix === -1 ? undefined : stackOf[ix]) ?? [];
         });
-        const workload = byWorkload.get(run.workloadId);
+        const workload = byRun.get(run);
         const name =
           workload?.label ??
           workload?.command?.join(" ") ??

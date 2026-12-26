@@ -53,6 +53,7 @@ import {
   thresholdNote,
   timingRuns,
   workloadsById,
+  workloadsByRun,
 } from "./select.ts";
 import type { Renderer, RenderResult } from "./types.ts";
 
@@ -112,6 +113,7 @@ export const markdownRenderer: Renderer = {
   render(doc: ProfileDocument): Promise<RenderResult> {
     return Promise.try(() => {
       const byWorkload = workloadsById(doc);
+      const byRun = workloadsByRun(doc);
       const gitSuffix = doc.git ? ` · ${formatGit(doc.git)}` : "";
       const mismatch = environmentMismatch(doc);
 
@@ -126,8 +128,8 @@ export const markdownRenderer: Renderer = {
         ...(mismatch ? [`> ⚠ ${mismatch.message}`, ""] : []),
         // Only `ab()` writes paired measurements, and it always stamps `ab`.
         ...(doc.ab ? abSection(doc, doc.ab, byWorkload) : []),
-        ...timingSection(doc, byWorkload),
-        ...captureSections(doc, byWorkload),
+        ...timingSection(doc, byRun),
+        ...captureSections(doc, byRun),
         ...comparisonSection(doc),
       ];
       return { text: lines.join("\n") };
@@ -230,7 +232,7 @@ function abSection(
 
 function timingSection(
   doc: ProfileDocument,
-  byWorkload: Map<string, Workload>,
+  byRun: Map<Measurement, Workload>,
 ): string[] {
   const runs = timingRuns(doc);
   const noSamples = noSampleRuns(doc);
@@ -247,7 +249,7 @@ function timingSection(
     })),
     ...noSamples.map((run) => ({
       id: run.workloadId,
-      workload: byWorkload.get(run.workloadId),
+      workload: byRun.get(run),
       status: "no samples",
     })),
   ];
@@ -260,7 +262,7 @@ function timingSection(
   // when it carries params.
   const rows: TimingRow[] = runs.map((run) => ({
     run,
-    workload: byWorkload.get(run.workloadId),
+    workload: byRun.get(run),
   }));
   const byGroup = new Map<string, TimingRow[]>();
   const flat: TimingRow[] = [];
@@ -399,7 +401,7 @@ function timingSection(
 
   const warned = [...runs, ...noSamples].flatMap((run) =>
     warningBullets(
-      labelOrId(byWorkload.get(run.workloadId), run.workloadId),
+      labelOrId(byRun.get(run), run.workloadId),
       runWarnings(run, memory),
     ),
   );
@@ -409,12 +411,12 @@ function timingSection(
 
 function captureSections(
   doc: ProfileDocument,
-  byWorkload: Map<string, Workload>,
+  byRun: Map<Measurement, Workload>,
 ): string[] {
   const lines: string[] = [];
   for (const run of doc.measurements) {
     if (run.phase !== "cpu" && run.phase !== "heap") continue;
-    const label = labelOrId(byWorkload.get(run.workloadId), run.workloadId);
+    const label = labelOrId(byRun.get(run), run.workloadId);
     lines.push(
       run.phase === "cpu"
         ? `## CPU capture - ${label}`

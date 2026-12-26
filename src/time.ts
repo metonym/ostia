@@ -105,8 +105,9 @@ export interface TimeOptions {
   /** Sample the noise floor for exactly this many ms instead. */
   noiseBudgetMs?: number;
   /**
-   * SIGKILLs a trial (or prepare hook) still running after this many ms. No
-   * default. A timed-out trial contributes no sample. */
+   * SIGKILLs a trial, a `cpu` or `heap` run, or a prepare hook still
+   * running after this many ms. No default. A timed-out trial contributes
+   * no sample. */
   timeoutMs?: number;
   /**
    * Abort kills in-flight trials, schedules no more, and resolves (never
@@ -227,7 +228,7 @@ export async function time(opts: TimeOptions): Promise<ProfileDocument> {
   }));
 
   const record = async ({ entry, phase }: (typeof runs)[number]) => {
-    const { argv, workload, prepare } = entry;
+    const { argv, workload, prepare, timeoutMs } = entry;
     workloads.push(workload);
     const phaseResult = phase.result();
     const timingMeasurement = makeTimingMeasurement({
@@ -254,6 +255,7 @@ export async function time(opts: TimeOptions): Promise<ProfileDocument> {
           opts,
           artifactDir,
           prepare,
+          timeoutMs,
         })),
       );
     }
@@ -356,6 +358,7 @@ async function captureInstrumentedPhases({
   opts,
   artifactDir,
   prepare,
+  timeoutMs,
 }: {
   workload: Workload;
   argv: string[];
@@ -364,27 +367,35 @@ async function captureInstrumentedPhases({
   opts: TimeOptions;
   artifactDir: string;
   prepare: PrepareHook | undefined;
+  timeoutMs: number | undefined;
 }): Promise<Measurement[]> {
   const extra: Measurement[] = [];
-  const where = spawnLocation(opts);
+  const run = {
+    ...spawnLocation(opts),
+    ...(timeoutMs !== undefined && { timeoutMs }),
+    ...(opts.signal !== undefined && { signal: opts.signal }),
+  };
   // An instrumented run gets the prepare hook too, since it must start from
   // the same state (cold cache, fresh fixture) as a timing trial.
   const prepareFor = async (phase: PrepareRun["phase"]) => {
-    if (prepare) await runPrepare(prepare, { phase, index: 0 }, where);
+    if (prepare) await runPrepare(prepare, { phase, index: 0 }, run);
   };
   const captureOpts = (suffix: string) => ({
     argv,
-    ...where,
+    ...run,
     artifactDir,
     fileName: `${timingMeasurementId}-${suffix}`,
   });
 
   if (opts.cpu) {
     await prepareFor("cpu");
+    // compat: Bun.spawn throws on a signal that has already aborted.
+    if (opts.signal?.aborted) return extra;
     const capture = await runCpuCapture({
       ...captureOpts("cpu.cpuprofile"),
       intervalUs: opts.cpuIntervalUs ?? DEFAULT_CPU_INTERVAL_US,
     });
+    if (opts.signal?.aborted) return extra;
     extra.push(
       await instrumentedMeasurement({
         workload,
@@ -398,7 +409,9 @@ async function captureInstrumentedPhases({
 
   if (opts.heap) {
     await prepareFor("heap");
+    if (opts.signal?.aborted) return extra;
     const capture = await runHeapCapture(captureOpts("heap.heapsnapshot"));
+    if (opts.signal?.aborted) return extra;
     extra.push(
       await instrumentedMeasurement({
         workload,

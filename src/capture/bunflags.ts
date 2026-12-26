@@ -1,5 +1,6 @@
 import { processEnv } from "../config/env.ts";
 import type { Warning } from "../ir/types.ts";
+import { killSwitch } from "../spawn/index.ts";
 
 // BUN_OPTIONS is split on whitespace; a backslash escapes a space or quote
 // (Bun doesn't honour quoting, and a literal backslash can't
@@ -49,6 +50,10 @@ export interface ProfiledRunOptions {
   env?: Record<string, string>;
   artifactDir: string;
   fileName: string;
+  /** SIGKILLs the run after this many ms; it then has no profile. */
+  timeoutMs?: number;
+  /** Aborting SIGKILLs the run; the caller drops its result. */
+  signal?: AbortSignal;
 }
 
 interface ProfiledRun {
@@ -67,6 +72,7 @@ export async function runProfiled(
   const artifactPath = `${opts.artifactDir}/${opts.fileName}`;
   const { argv, env } = withBunFlags(opts.argv, flags, opts.env);
 
+  const kill = killSwitch(opts.timeoutMs, opts.signal);
   const start = Bun.nanoseconds();
   const proc = Bun.spawn(argv, {
     ...(opts.cwd !== undefined && { cwd: opts.cwd }),
@@ -74,9 +80,24 @@ export async function runProfiled(
     stdout: "ignore",
     stderr: "ignore",
     stdin: "ignore",
+    ...kill.spawn,
   });
   const exitCode = await proc.exited;
   const diagnosticWallNs = Bun.nanoseconds() - start;
+
+  if (kill.timedOut()) {
+    return {
+      diagnosticWallNs,
+      exitCode,
+      warnings: [
+        {
+          code: "timeout",
+          message: `The ${artifact.kind} run timed out after ${opts.timeoutMs}ms, so it has no profile.`,
+          data: { timeoutMs: opts.timeoutMs },
+        },
+      ],
+    };
+  }
 
   const file = Bun.file(artifactPath);
   if (!(await file.exists())) {

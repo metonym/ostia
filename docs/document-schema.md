@@ -197,7 +197,7 @@ table; `--format events` includes `code` and `data`.
 | `outliers-detected` | subprocess timing | IQR outliers present. Not emitted for in-process tasks, whose GC tails are expected and don't move the median. |
 | `fast-command` | subprocess timing | Median under 5ms: spawn overhead may dominate. |
 | `nonzero-exit` | subprocess timing | A trial exited non-zero with a code that isn't ignored. `data.exitCodes`. |
-| `timeout` | subprocess timing | Trials were killed by `timeoutMs`. |
+| `timeout` | subprocess timing, CPU/heap capture | Trials, or the capture's run, were killed by `timeoutMs`. |
 | `time-source-no-match` | subprocess timing | Trials' output didn't match the `timeSource` pattern. `data: { pattern, trials, output }`. |
 | `noisy-machine` | first measurement (`ci`: every executed one) | 1-minute load average above 75% of available cores. |
 | `low-sample-count` | in-process timing, `--cpu` capture | Timing: fewer samples than the task's cost class calls for (explicit `minSamples` only). CPU: fewer than 1,000 samples; `data: { samples, target, intervalUs }`. |

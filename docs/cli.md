@@ -74,7 +74,7 @@ ostia time [flags] -- <argv...>
 | `--cpu` | Capture one extra CPU-profile trial per command. |
 | `--heap` | Capture one extra heap-snapshot trial per command. |
 | `--cpu-interval US` | CPU sampling interval (default: 1000). Needs `--cpu`. |
-| `--timeout MS` | SIGKILL a trial or `--prepare` hook that runs longer than `MS`. No default. |
+| `--timeout MS` | SIGKILL a trial, a `--cpu` or `--heap` run, or a `--prepare` hook that runs longer than `MS`. No default. |
 | `--ignore-failure[=CODE,...]` | Treat these exit codes (bare: every code) as success. |
 | `--out-dir PATH` | Artifact directory (default: `node_modules/.cache/ostia`). |
 | `--no-noise-check` | Skip the noise-floor checks: 25 to 50 ms at the start, until the reference loop's median holds, and 25 ms at the end, for drift. |
@@ -131,6 +131,8 @@ A timed-out trial contributes no sample and the measurement carries a
 If every trial of a command times out, the command has no timing stats,
 prints like a skipped workload, and the run exits 2 with error
 code `timeout`.
+A `--cpu` or `--heap` run killed this way has no profile
+and carries the same warning; the timing still stands.
 `--timeout` also applies to `--prepare` hooks;
 a hook that times out aborts the run.
 A timed-out trial has no exit code, so it is not a failing exit:

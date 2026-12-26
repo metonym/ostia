@@ -54,6 +54,9 @@ function median(values: readonly number[]): number {
 // workload, so run it once per document. With `budgetMs`, for exactly
 // that long, as `--noise-budget` asks; without, adaptively.
 export function measureNoiseFloor(budgetMs?: number): NoiseFloor {
+  if (budgetMs !== undefined && (!Number.isFinite(budgetMs) || budgetMs <= 0)) {
+    throw new RangeError(`noiseBudgetMs must be > 0, got ${budgetMs}`);
+  }
   const minNs = (budgetMs ?? MIN_MS) * 1e6;
   const maxNs = (budgetMs ?? MAX_MS) * 1e6;
   const trials: number[] = [];

@@ -489,7 +489,10 @@ function timeVerdict(
   const noise = 2 * Math.max(first.run.timing.mad, second.run.timing.mad);
   const more =
     sorted.length > 2 ? `${SEPARATOR}fastest of ${sorted.length}` : "";
-  if (gap < noise) return `${a} and ${b} are within noise${more}`;
+  if (gap < noise || gap === 0) {
+    return `${a} and ${b} are within noise${more}`;
+  }
+  if (first.run.timing.median === 0) return `${a} is faster than ${b}${more}`;
   const ratio = second.run.timing.median / first.run.timing.median;
   return `${a} is ${toTimes(ratio)} faster than ${b}${more}`;
 }

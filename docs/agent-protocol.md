@@ -72,7 +72,7 @@ rounded to 6 significant digits.
 | `retainedBytesPerOp` | `--alloc` | Heap each call keeps alive after a full GC, whole bytes. |
 | `peakBytes` | `--peak-mem` | How far the task's first call raised RSS, bytes (median of 3 fresh processes). A `peak-hidden` warning says when it may read low. |
 | `instructions` | in-process tasks, where the machine counts them | Median instructions retired per call, on the thread that ran the task; for `ab`, the candidate's. |
-| `relative` | 2+ runs | Median over the group's reference (its `baseline: true` task, else its fastest). |
+| `relative` | 2+ runs | Median over the group's reference (its `baseline: true` task, else its fastest). Absent when that median is 0. |
 | `baseline` | when set | `true` for the group's reference task. |
 | `noiseFloorPct` | noise check ran | The machine's noise floor for this document. |
 | `warnings` | always | `[{ code, data? }]`: the measurement's warnings, plus CPU-capture, memory and comparison warnings for the same workload. Codes are listed in [document-schema.md](document-schema.md#warnings). |

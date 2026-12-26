@@ -54,7 +54,9 @@ export function relativeRatios<R extends TimingRow>(
         ? baselineRow.run.timing.median
         : Math.min(...siblings.map((s) => s.run.timing.median));
     }
-    ratios.set(row, row.run.timing.median / reference);
+    // A tool that reports `0ms` can be the reference; nothing has a ratio
+    // to it.
+    if (reference > 0) ratios.set(row, row.run.timing.median / reference);
   }
-  return ratios;
+  return ratios.size > 0 ? ratios : undefined;
 }

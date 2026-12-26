@@ -107,7 +107,7 @@ export async function runProfiled(
       warnings: [
         {
           code: "artifact-missing",
-          message: `Expected ${artifact.what} at ${artifactPath} after exit ${exitCode}, found nothing. The workload's argv[0] must be a \`bun\` binary for ${artifact.kind} capture.`,
+          message: `Expected ${artifact.what} at ${artifactPath} after exit ${exitCode}, found nothing. For ${artifact.kind} capture, the command must run bun, itself or through a script.`,
           data: { artifactPath, argv: opts.argv },
         },
       ],

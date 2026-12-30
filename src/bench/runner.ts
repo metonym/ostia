@@ -133,7 +133,6 @@ async function main(): Promise<number> {
     tasks = selectTasks(
       registered,
       opts.filter,
-      suiteFile,
       !opts.workloadIds && !opts.peakMemFor,
     );
   } catch (err) {

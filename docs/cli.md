@@ -240,7 +240,7 @@ ostia bench [flags] <suite.ts...>
 | `--cpu-interval US` | CPU sampling interval (default: 100). |
 | `--alloc` / `--no-alloc` | Extra per-task measurement of the heap each call retains after a full GC. |
 | `--peak-mem` / `--no-peak-mem` | Extra per-task measurement of how far the task's first call raises RSS, in fresh processes. |
-| `--filter REGEX` | Only tasks whose `group/name` id matches (unanchored, case-sensitive). |
+| `--filter REGEX` | Only tasks whose `group/name` id matches (unanchored, case-sensitive). A suite with none is skipped; no match in any suite exits 2. |
 | `--preload PATH` | Import `PATH` before each suite file (repeatable, in order). |
 | `--bun-flags FLAGS` | Extra flags for the `bun` process running each suite (repeatable). |
 | `--timeout MS` | SIGKILL a suite (or isolated task) process after `MS`. No default. |
@@ -515,7 +515,7 @@ ostia ab [flags] <suite.ts...>
 | `--alloc` / `--no-alloc` | Also compare each side's retained heap per call. See "Memory". |
 | `--peak-mem` / `--no-peak-mem` | Also compare how far each side's first call raises RSS. See "Memory". |
 | `--mem-threshold PCT` | Flag a memory reading that moves more than `PCT` percent of the base's, and more than its noise floor (default: 10). |
-| `--filter REGEX` | Only tasks whose `group/name` id matches. |
+| `--filter REGEX` | Only tasks whose `group/name` id matches, as in `ostia bench`. |
 | `--preload PATH` | Import `PATH` before each suite file (repeatable, in order). |
 | `--bun-flags FLAGS` | Extra flags for the `bun` process running each suite (repeatable). |
 | `--timeout MS` | SIGKILL a suite (or repeat) process, or a setup command, after `MS`. No default. |

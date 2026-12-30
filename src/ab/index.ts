@@ -16,6 +16,7 @@ import { mkdir } from "node:fs/promises";
 import { relative, sep } from "node:path";
 
 import { resolveSuiteLaunches } from "../bench/projects.ts";
+import { noMatchMessage } from "../bench/registry.ts";
 import {
   absolutePath,
   assertSuiteExists,
@@ -1026,6 +1027,9 @@ export async function ab(opts: AbOptions): Promise<ProfileDocument> {
       rounds: Math.ceil(rounds / 2),
     });
     if (!first) return undefined;
+    const firstDoc = await loadDocument(first);
+    // `filter` matched none of this suite's tasks.
+    if (firstDoc.workloads.length === 0) return firstDoc;
     // Only the first pass writes the plan, so the second drops `planPath`.
     const { planPath: _planPath, ...secondExtra } = extra;
     const second = await runRunner(s, {
@@ -1035,7 +1039,7 @@ export async function ab(opts: AbOptions): Promise<ProfileDocument> {
     });
     if (!second) return undefined;
     return poolOrders(
-      await loadDocument(first),
+      firstDoc,
       await loadDocument(second),
       thresholdPct,
       metric,
@@ -1077,6 +1081,15 @@ export async function ab(opts: AbOptions): Promise<ProfileDocument> {
       }
       baseOnly.push(...(doc.unmatched?.baseOnly ?? []));
       candOnly.push(...(doc.unmatched?.candOnly ?? []));
+    }
+
+    if (
+      opts.filter &&
+      candSuites.length > 0 &&
+      !opts.signal?.aborted &&
+      workloads.length === 0
+    ) {
+      throw new OstiaUsageError(noMatchMessage(opts.filter, opts.suites));
     }
 
     const toConfirm = measurements.flatMap((m) => {

@@ -4,6 +4,7 @@ import {
   type BenchProject,
   DEFAULT_OUT_DIR,
 } from "../config/index.ts";
+import { OstiaUsageError } from "../errors.ts";
 import { scanGlobs } from "../glob.ts";
 import {
   configFingerprint,
@@ -16,6 +17,7 @@ import { stampDrift } from "../measure/environment.ts";
 import type { PeakMemResult } from "../measure/peak.ts";
 import { assertSamplingOptions } from "../measure/timing.ts";
 import { type SuiteLaunch, suiteLauncher } from "./projects.ts";
+import { noMatchMessage } from "./registry.ts";
 import { type MeasuredTask, partPath, type TaskProgress } from "./run-tasks.ts";
 import type { RunnerOpts } from "./runner.ts";
 import {
@@ -453,6 +455,14 @@ export async function bench(opts: BenchOptions): Promise<ProfileDocument> {
         return plan.tasks;
       },
     );
+    if (
+      opts.filter &&
+      suites.length > 0 &&
+      !opts.signal?.aborted &&
+      planTasks.every((tasks) => tasks.length === 0)
+    ) {
+      throw new OstiaUsageError(noMatchMessage(opts.filter, opts.suites));
+    }
     const primaryDocs = await mapLimit(
       primaries,
       READS_IN_FLIGHT,

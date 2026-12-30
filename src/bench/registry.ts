@@ -402,11 +402,10 @@ export function filterTasks(
 
 // `.only` tasks when any exist (with a stderr notice, since a forgotten
 // `.only` silently shrinks a suite), else every registered task, then
-// narrowed by `filter`.
+// narrowed by `filter`, which may match none of this file's.
 export function selectTasks(
   registered: readonly RegisteredTask[],
   filter: string | undefined,
-  where: string,
   // False in the follow-up processes of one run (isolated tasks, peak-memory
   // readings, ab repeats), so the notice prints once per suite file.
   announce = true,
@@ -418,11 +417,12 @@ export function selectTasks(
       `bench: ${onlyTasks.length} task(s) selected by .only\n`,
     );
   }
-  const tasks = filterTasks(candidates, filter);
-  if (tasks.length === 0) {
-    throw new Error(
-      `filter ${JSON.stringify(filter)} matched zero of ${candidates.length} registered task(s) in ${where}.`,
-    );
-  }
-  return tasks;
+  return filterTasks(candidates, filter);
+}
+
+export function noMatchMessage(
+  filter: string,
+  suites: readonly string[],
+): string {
+  return `filter ${JSON.stringify(filter)} matched zero tasks in ${suites.join(", ")}.`;
 }

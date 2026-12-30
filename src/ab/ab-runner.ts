@@ -385,12 +385,7 @@ async function main(): Promise<number> {
 
   let candTasks: RegisteredTask[];
   try {
-    candTasks = selectTasks(
-      candRegistered,
-      opts.filter,
-      candSuite,
-      !opts.workloadIds,
-    );
+    candTasks = selectTasks(candRegistered, opts.filter, !opts.workloadIds);
   } catch (err) {
     return fail(outputPath, errorMessage(err));
   }

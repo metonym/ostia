@@ -4,6 +4,7 @@ import { renderers } from "../renderers/index.ts";
 import type { FormatName } from "../renderers/types.ts";
 import {
   getRegisteredTasks,
+  noMatchMessage,
   type RegisteredTask,
   selectTasks,
 } from "./registry.ts";
@@ -36,9 +37,12 @@ export async function run(opts: RunOptions = {}): Promise<ProfileDocument> {
   const suiteFile = Bun.main;
   let tasks: RegisteredTask[];
   try {
-    tasks = selectTasks(registered, opts.filter, suiteFile);
+    tasks = selectTasks(registered, opts.filter);
   } catch (err) {
     throw new Error(`run(): ${errorMessage(err)}`, { cause: err });
+  }
+  if (opts.filter && tasks.length === 0) {
+    throw new Error(`run(): ${noMatchMessage(opts.filter, [suiteFile])}`);
   }
   const doc = await measureTasks(suiteFile, tasks, opts);
 
